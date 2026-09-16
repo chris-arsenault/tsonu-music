@@ -1036,6 +1036,32 @@ a:hover, a:focus-visible { color: var(--gold-bright); }
     line-height: 1.65;
     white-space: pre-line;
 }
+.album-description__text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+.album-description__text[data-expanded="false"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.album-description__toggle {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--gold);
+    font: inherit;
+    cursor: pointer;
+}
+.album-description__toggle:hover {
+    color: var(--gold-bright);
+}
+.album-description__toggle:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+}
 .album-page-hero__meta {
     display: flex;
     flex-wrap: wrap;
@@ -1065,7 +1091,7 @@ a:hover, a:focus-visible { color: var(--gold-bright); }
 }
 .track-detail-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 46%);
     gap: clamp(1.25rem, 3vw, 2rem);
     align-items: start;
 }
@@ -1224,8 +1250,9 @@ a:hover, a:focus-visible { color: var(--gold-bright); }
     font-size: 0.82rem;
 }
 .track-detail-panel {
+    min-width: 0;
     min-height: 280px;
-    padding: 1.1rem;
+    padding: clamp(1.1rem, 2vw, 1.5rem);
     border: 1px solid var(--line-cool);
     background: rgba(255, 255, 255, 0.025);
 }
@@ -1285,6 +1312,63 @@ a:hover, a:focus-visible { color: var(--gold-bright); }
     font-size: 0.68rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
+}
+.track-detail-notes__tabs {
+    display: flex;
+    gap: 1.25rem;
+    border-bottom: 1px solid var(--line-cool);
+    margin-bottom: 1rem;
+}
+.track-detail-notes__tabs button {
+    min-height: 44px;
+    padding: 0.5rem 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.track-detail-notes__tabs button:hover,
+.track-detail-notes__tabs button[aria-selected="true"] {
+    color: var(--gold);
+    border-bottom-color: var(--gold);
+}
+.track-detail-notes__tabs button:focus-visible,
+.track-detail-notes__body:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+}
+.track-detail-notes__body {
+    max-height: min(55vh, 36rem);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--line-strong) transparent;
+    padding-right: 0.75rem;
+}
+.track-detail-notes__label,
+.track-detail-notes__section h3 {
+    margin: 0 0 0.65rem;
+    color: var(--gold);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+.track-detail-notes__section + .track-detail-notes__section {
+    margin-top: 1.5rem;
+}
+.track-detail-notes__section p {
+    margin: 0;
+    color: var(--ivory-soft);
+    font-size: 0.96rem;
+    line-height: 1.75;
+    white-space: pre-line;
 }
 .track-page-hero__note {
     max-width: 58ch;
@@ -1871,6 +1955,12 @@ a:hover, a:focus-visible { color: var(--gold-bright); }
     }
     .track-detail-panel {
         min-height: 220px;
+    }
+    .track-detail-notes__body {
+        max-height: none;
+        overflow-y: visible;
+        scrollbar-gutter: auto;
+        padding-right: 0;
     }
     .bottom-player__layout {
         grid-template-columns: auto minmax(0, 1fr) auto;

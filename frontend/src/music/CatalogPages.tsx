@@ -17,7 +17,9 @@ import { AI_USE_PATH, handleInternalLink, navigateTo, releasePath, songPath, tra
 import { recordReleaseView, recordTrackImpression } from '../player-analytics';
 import { useDocumentMetadata } from '../document-metadata';
 import { AiAssistedBadge } from './AiAssistedBadge';
-import { NotesCallout, releaseTrackNoteItems, songNoteItems, TrackNotesList } from './TrackNotes';
+import { NotesCallout, releaseTrackNoteItems, songNoteItems } from './TrackNotes';
+import { TrackDetailNotes } from './TrackDetailNotes';
+import { AlbumDescription } from './AlbumDescription';
 
 interface ReleasePageProps {
     slug: string;
@@ -192,7 +194,7 @@ function TrackDetailPanel({
                 {track.aiAssistedComposition ? <AiAssistedBadge percent={track.aiAssistedPercent} /> : null}
             </div>
             {noteItems.length > 0 ? (
-                <TrackNotesList items={noteItems} />
+                <TrackDetailNotes key={track.trackId} items={noteItems} />
             ) : (
                 <p className="track-detail-panel__fallback">No detailed notes have been added for this track yet.</p>
             )}
@@ -396,7 +398,7 @@ export function ReleasePage({ slug }: ReleasePageProps) {
                     <p className="section-eyebrow">{formatReleaseKind(release.releaseKind)}</p>
                     <h1>{release.title}</h1>
                     {release.subtitle ? <p className="album-page-hero__subtitle">{release.subtitle}</p> : null}
-                    <p>{releaseDescription(release)}</p>
+                    <AlbumDescription key={release.releaseId} text={releaseDescription(release)} />
                     <div className="album-page-hero__meta">
                         <span><CalendarDays aria-hidden="true" /> {release.releaseDate}</span>
                         <span><Disc3 aria-hidden="true" /> {release.tracks.length} tracks</span>
