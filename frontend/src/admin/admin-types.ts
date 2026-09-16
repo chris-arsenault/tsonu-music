@@ -50,6 +50,7 @@ export interface DraftRecording {
 }
 
 export interface DraftSong {
+    revision?: number;
     schemaVersion: 1;
     entityType: 'draftSong';
     songId: StableId;
@@ -81,6 +82,7 @@ export interface DraftReleaseTrack {
 }
 
 export interface DraftRelease {
+    revision?: number;
     schemaVersion: 1;
     entityType: 'draftRelease';
     releaseId: StableId;
@@ -119,6 +121,13 @@ export interface WriteResult {
     key: string;
     eTag?: string;
     versionId?: string;
+}
+
+export interface SongSaveResult {
+    song: DraftSong;
+    releases: DraftRelease[];
+    renamed: boolean;
+    cacheWarning?: string | null;
 }
 
 export interface UploadUrlRequest {

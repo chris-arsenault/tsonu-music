@@ -4,6 +4,10 @@ mod drafts;
 mod maintenance;
 mod maintenance_media;
 mod publication;
+mod publication_guard;
+mod song_rename;
+#[cfg(test)]
+mod song_rename_tests;
 
 pub use analytics::*;
 pub use draft_encoding::*;
@@ -11,6 +15,8 @@ pub use drafts::*;
 pub use maintenance::*;
 pub use maintenance_media::*;
 pub use publication::*;
+pub use publication_guard::mark_draft_release_published;
+pub use song_rename::*;
 
 use super::{encode_job_key, ApiError, ObjectList, ObjectSummary, Visibility};
 use chrono::{DateTime, Utc};

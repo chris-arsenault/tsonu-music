@@ -3,6 +3,7 @@ mod encoding;
 mod maintenance;
 mod publishing;
 mod rum;
+mod songs;
 mod uploads;
 
 use crate::{required_env, split_env_list, ConfigError, DEFAULT_ALLOWED_ORIGINS};

@@ -9,6 +9,7 @@ mod keys;
 mod publish_builder;
 mod publish_validation;
 mod requests;
+mod song_rename;
 mod state;
 mod validation;
 
@@ -29,3 +30,6 @@ pub(crate) use validation::*;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod song_rename_tests;

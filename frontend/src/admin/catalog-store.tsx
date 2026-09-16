@@ -20,6 +20,7 @@ import type {
     ObjectList,
 } from './admin-types';
 import { jobIdFromKey, releaseIdFromKey, songIdFromKey } from './admin-helpers';
+import { useNotifications } from './notifications';
 import {
     publishReadinessFor,
     releasesContainingSong,
@@ -60,6 +61,7 @@ interface CatalogContextValue extends CatalogState, CatalogActions {}
 const CatalogContext = createContext<CatalogContextValue | undefined>(undefined);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
+    const { notify } = useNotifications();
     const [songs, setSongs] = useState<Record<string, DraftSong>>({});
     const [releases, setReleases] = useState<Record<string, DraftRelease>>({});
     const [jobs, setJobs] = useState<Record<string, EncodeJob>>({});
@@ -185,7 +187,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         if (opts?.isNew) {
             await createDraftSong(song);
         } else {
-            await updateDraftSong(song);
+            const result = await updateDraftSong(song);
+            upsertSong(result.song);
+            setReleases((current) => ({ ...current, ...Object.fromEntries(result.releases.map((release) => [release.releaseId, release])) }));
+            if (result.cacheWarning) notify(result.cacheWarning, 'error', 15000);
+            return result.song;
         }
         // Optimistic update first so subsequent renders have the value...
         upsertSong(song);
@@ -197,7 +203,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         } catch {
             return song;
         }
-    }, [upsertSong]);
+    }, [upsertSong, notify]);
 
     const saveRelease = useCallback(async (release: DraftRelease, opts?: { isNew?: boolean }): Promise<DraftRelease> => {
         if (opts?.isNew) {

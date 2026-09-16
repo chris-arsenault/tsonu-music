@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CalendarDays, Disc3, ExternalLink, ListMusic, LoaderCircle, Play } from 'lucide-react';
-import { fetchReleaseManifest, fetchReleaseManifestBySlug, fetchSongManifestBySlug, getArtworkUrl } from '../catalog/catalog-client';
+import { CatalogRequestError, fetchReleaseManifest, fetchReleaseManifestBySlug, fetchSongManifestBySlug, getArtworkUrl } from '../catalog/catalog-client';
 import type {
     CatalogArtwork,
     CatalogReleaseSummary,
@@ -13,7 +13,7 @@ import {
     useMusicPlayer,
 } from './MusicPlayerContext';
 import { getTrackTitleLabel, TrackTitle } from './TrackTitle';
-import { AI_USE_PATH, handleInternalLink, releasePath, songPath, trackPath } from './routes';
+import { AI_USE_PATH, handleInternalLink, navigateTo, releasePath, songPath, trackPath } from './routes';
 import { recordReleaseView, recordTrackImpression } from '../player-analytics';
 import { useDocumentMetadata } from '../document-metadata';
 import { AiAssistedBadge } from './AiAssistedBadge';
@@ -33,12 +33,14 @@ interface TrackPageProps {
 }
 
 interface ReleaseLoadState {
+    slug?: string;
     release?: PublishedReleaseManifest;
     error?: string;
     loading: boolean;
 }
 
 interface SongLoadState {
+    slug?: string;
     song?: PublishedSongManifest;
     error?: string;
     loading: boolean;
@@ -81,9 +83,13 @@ function useReleaseBySlug(slug: string | undefined): ReleaseLoadState {
             ? fetchReleaseManifest(catalogApiBaseUrl, summary, controller.signal)
             : fetchReleaseManifestBySlug(catalogApiBaseUrl, slug, controller.signal);
         request
-            .then((release) => setState({ release, loading: false }))
+            .then((release) => { if (!controller.signal.aborted) setState({ release, slug, loading: false }); })
             .catch((error: unknown) => {
                 if (controller.signal.aborted) {
+                    return;
+                }
+                if (error instanceof CatalogRequestError && error.status === 404) {
+                    navigateTo('/', { replace: true });
                     return;
                 }
                 setState({
@@ -95,7 +101,7 @@ function useReleaseBySlug(slug: string | undefined): ReleaseLoadState {
         return () => controller.abort();
     }, [catalog, catalogApiBaseUrl, slug, summary]);
 
-    return state;
+    return state.slug === slug || state.error ? state : { loading: true };
 }
 
 function useSongBySlug(slug: string | undefined): SongLoadState {
@@ -111,9 +117,13 @@ function useSongBySlug(slug: string | undefined): SongLoadState {
         const controller = new AbortController();
         setState({ loading: true });
         fetchSongManifestBySlug(catalogApiBaseUrl, slug, controller.signal)
-            .then((song) => setState({ song, loading: false }))
+            .then((song) => { if (!controller.signal.aborted) setState({ song, slug, loading: false }); })
             .catch((error: unknown) => {
                 if (controller.signal.aborted) {
+                    return;
+                }
+                if (error instanceof CatalogRequestError && error.status === 404) {
+                    navigateTo('/', { replace: true });
                     return;
                 }
                 setState({
@@ -125,7 +135,7 @@ function useSongBySlug(slug: string | undefined): SongLoadState {
         return () => controller.abort();
     }, [catalogApiBaseUrl, slug]);
 
-    return state;
+    return state.slug === slug || state.error ? state : { loading: true };
 }
 
 function PageStatus({ error }: { error?: string }) {
@@ -415,6 +425,11 @@ export function TrackPage({ releaseSlug, trackSlug }: TrackPageProps) {
     const player = useMusicPlayer();
     const state = useReleaseBySlug(releaseSlug);
     const track = state.release?.tracks.find((candidate) => candidate.slug === trackSlug);
+    useEffect(() => {
+        if (!state.loading && state.release && !track) {
+            navigateTo(releasePath(state.release.slug), { replace: true });
+        }
+    }, [state.loading, state.release, track]);
     useTrackPageAnalytics(state.release, track);
     useDocumentMetadata({
         title: track && state.release
@@ -436,7 +451,7 @@ export function TrackPage({ releaseSlug, trackSlug }: TrackPageProps) {
     const release = state.release;
 
     if (!track) {
-        return <PageStatus error="Track not found." />;
+        return <PageStatus />;
     }
 
     return (

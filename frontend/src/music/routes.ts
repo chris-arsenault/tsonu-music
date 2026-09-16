@@ -36,12 +36,13 @@ export function currentRoute(): string {
     return `${window.location.pathname}${window.location.search}${window.location.hash}`;
 }
 
-export function navigateTo(path: string): void {
+export function navigateTo(path: string, options?: { replace?: boolean }): void {
     if (typeof window === 'undefined') {
         return;
     }
 
-    window.history.pushState(null, '', path);
+    if (options?.replace) window.history.replaceState(null, '', path);
+    else window.history.pushState(null, '', path);
     window.dispatchEvent(new Event(NAVIGATION_EVENT));
 
     const hash = window.location.hash.slice(1);

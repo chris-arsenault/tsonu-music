@@ -18,6 +18,8 @@ pub async fn replace_publication(
     release: &PublishedRelease,
     songs: &[PublishedSong],
     total_duration_seconds: f64,
+    release_revision: i64,
+    song_revisions: &[(String, i64)],
 ) -> Result<WriteResult, ApiError> {
     let release_document = serde_json::to_value(release).map_err(|err| {
         error!(release_id = release.release_id, error = %err, "Failed to serialize published release");
@@ -35,6 +37,13 @@ pub async fn replace_publication(
     })?;
 
     let mut tx = pool.begin().await.map_err(map_db_write_error)?;
+    super::publication_guard::check_publication_revisions(
+        &mut tx,
+        &release.release_id,
+        release_revision,
+        song_revisions,
+    )
+    .await?;
 
     for song in songs {
         let document = serde_json::to_value(song).map_err(|err| {

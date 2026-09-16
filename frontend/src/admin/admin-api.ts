@@ -13,6 +13,7 @@ import type {
     ObjectList,
     PublishResponse,
     RumSummary,
+    SongSaveResult,
     UploadUrlRequest,
     UploadUrlResponse,
     WriteResult,
@@ -119,8 +120,8 @@ export async function createDraftSong(song: DraftSong): Promise<WriteResult> {
     );
 }
 
-export async function updateDraftSong(song: DraftSong): Promise<WriteResult> {
-    return requestJson<WriteResult>(
+export async function updateDraftSong(song: DraftSong): Promise<SongSaveResult> {
+    return requestJson<SongSaveResult>(
         `/admin/songs/${encodeURIComponent(song.songId)}`,
         jsonInit('PUT', song),
     );

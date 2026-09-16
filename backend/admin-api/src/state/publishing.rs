@@ -39,9 +39,17 @@ impl AppState {
         let mut published_tracks = Vec::with_capacity(draft.tracks.len());
         let mut published_songs = Vec::<PublishedSong>::new();
         let mut file_ids = Vec::<String>::new();
+        let mut song_revisions = Vec::new();
 
         for track in &draft.tracks {
             let song_object = db::get_draft_song(&self.db, &track.song_id).await?;
+            let song_document: Value = serde_json::from_str(&song_object.text).map_err(|_| {
+                ApiError::internal("invalid_stored_song", "stored song is invalid JSON")
+            })?;
+            song_revisions.push((
+                track.song_id.clone(),
+                song_document["revision"].as_i64().unwrap_or(0),
+            ));
             let song: DraftSong = serde_json::from_str(&song_object.text).map_err(|err| {
                 error!(song_id = track.song_id, error = %err, "Stored draft song cannot be parsed for publishing");
                 ApiError::internal("invalid_stored_song", "stored draft song cannot be parsed")
@@ -86,12 +94,16 @@ impl AppState {
             &published_release,
             &published_songs,
             total_duration_seconds,
+            serde_json::from_str::<Value>(&release_object.text).map_err(|_| {
+                ApiError::internal("invalid_stored_release", "stored release is invalid JSON")
+            })?["revision"]
+                .as_i64()
+                .unwrap_or(0),
+            &song_revisions,
         )
         .await?;
 
-        let draft_write = self
-            .mark_draft_release_published(&release_id, &release_object)
-            .await?;
+        let draft_write = self.mark_draft_release_published(&release_id).await?;
 
         let invalidation_paths = vec![
             "/catalog".to_string(),
@@ -123,35 +135,11 @@ impl AppState {
     async fn mark_draft_release_published(
         &self,
         release_id: &str,
-        source: &db::DbJsonObject,
     ) -> Result<WriteResult, ApiError> {
-        let mut document: Value = serde_json::from_str(&source.text).map_err(|err| {
-            error!(release_id, error = %err, "Stored draft release is invalid JSON");
-            ApiError::internal(
-                "invalid_stored_json",
-                "stored draft release is invalid JSON",
-            )
-        })?;
-
-        let object = document.as_object_mut().ok_or_else(|| {
-            ApiError::internal(
-                "invalid_stored_release",
-                "stored draft release is not an object",
-            )
-        })?;
-        object.insert(
-            "publishState".to_string(),
-            Value::String("published".to_string()),
-        );
-        object.insert(
-            "updatedAt".to_string(),
-            Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)),
-        );
-
-        db::update_draft_release(&self.db, release_id, &document).await
+        db::mark_draft_release_published(&self.db, release_id).await
     }
 
-    async fn invalidate_manifest_paths(
+    pub(super) async fn invalidate_manifest_paths(
         &self,
         release_id: &str,
         paths: Vec<String>,

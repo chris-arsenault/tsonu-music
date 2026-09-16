@@ -218,10 +218,7 @@ async fn admin_song_response(
             let mut document: Value = parse_json_body(request.body())?;
             validate_draft_song_document(&song_id, &document)?;
             normalize_updated_at(&mut document);
-            json_response(
-                StatusCode::OK,
-                db::update_draft_song(state.db(), &song_id, &document).await?,
-            )
+            json_response(StatusCode::OK, state.save_song(&song_id, &document).await?)
         }
         Method::DELETE => {
             db::delete_draft_song(state.db(), &song_id).await?;

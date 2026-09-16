@@ -1,5 +1,5 @@
 import { Music2, Save, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getArtworkUrl } from '../../catalog/catalog-client';
 import { getRuntimeConfig } from '../../runtime-config';
 import { requestArtworkUploadUrl, uploadArtworkFile } from '../admin-api';
@@ -17,6 +17,7 @@ import {
     uniqueStableId,
 } from '../admin-helpers';
 import { useCatalog } from '../catalog-store';
+import { refreshedDraftRevision } from '../draft-refresh';
 import { useNotifications } from '../notifications';
 import type { DraftSong } from '../admin-types';
 import { ArtworkPicker } from '../shared/ArtworkPicker';
@@ -52,6 +53,7 @@ export function SongDetail({
     const { notify } = useNotifications();
     const { busy, run } = useBusy();
     const storedSong = selectedSongId ? songs[selectedSongId] : undefined;
+    const previousServerSong = useRef(storedSong);
     const initial = newDraft ?? storedSong;
     const [draft, setDraft] = useState<DraftSong | undefined>(initial);
     const [tagsText, setTagsText] = useState(() => initial?.tags?.join(', ') ?? '');
@@ -105,6 +107,8 @@ export function SongDetail({
         if (!selectedSongId) return;
         const fromStore = songs[selectedSongId];
         if (!fromStore) return;
+        const previous = previousServerSong.current;
+        previousServerSong.current = fromStore;
         setDraft((current) => {
             if (!current) return fromStore;
             if (current.songId !== fromStore.songId) return fromStore;
@@ -128,6 +132,7 @@ export function SongDetail({
             }
             return {
                 ...current,
+                revision: refreshedDraftRevision(current, previous, fromStore),
                 recordings: mergedRecordings,
                 updatedAt: fromStore.updatedAt ?? current.updatedAt,
             };
@@ -171,10 +176,10 @@ export function SongDetail({
                 tags: parseTags(tagsText),
                 updatedAt: new Date().toISOString(),
             };
-            await saveSong(payload, { isNew });
-            setDraft(payload);
-            if (isNew) onSavedNewSong(payload);
-            notify(`Saved ${payload.title}`);
+            const saved = await saveSong(payload, { isNew });
+            setDraft(saved);
+            if (isNew) onSavedNewSong(saved);
+            notify(`Saved ${saved.title}`);
         });
     }
 
@@ -209,8 +214,7 @@ export function SongDetail({
             });
             await uploadArtworkFile(upload, file);
             const next: DraftSong = { ...draft, artwork: upload.artwork, updatedAt: new Date().toISOString() };
-            await saveSong(next, { isNew: false });
-            setDraft(next);
+            setDraft(await saveSong(next, { isNew: false }));
             notify(`Uploaded artwork for ${next.title}`);
         });
     }

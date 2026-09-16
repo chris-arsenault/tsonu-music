@@ -8,6 +8,13 @@ import type {
 
 const ABSOLUTE_URL_PATTERN = /^https?:\/\//i;
 
+export class CatalogRequestError extends Error {
+    constructor(url: string, public readonly status: number, statusText: string) {
+        super(`Request failed for ${url}: ${status} ${statusText}`);
+        this.name = 'CatalogRequestError';
+    }
+}
+
 export function resolveMediaUrl(mediaBaseUrl: string, pathOrUrl: string): string {
     if (ABSOLUTE_URL_PATTERN.test(pathOrUrl)) {
         return pathOrUrl;
@@ -40,7 +47,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
     });
 
     if (!response.ok) {
-        throw new Error(`Request failed for ${url}: ${response.status} ${response.statusText}`);
+        throw new CatalogRequestError(url, response.status, response.statusText);
     }
 
     return response.json() as Promise<T>;

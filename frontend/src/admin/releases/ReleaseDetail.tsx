@@ -1,5 +1,5 @@
 import { Disc3, Rocket, Save, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReleaseKind, ReleaseStatus } from '../../catalog/media-catalog';
 import { getArtworkUrl } from '../../catalog/catalog-client';
 import { getRuntimeConfig } from '../../runtime-config';
@@ -21,6 +21,7 @@ import {
 } from '../admin-helpers';
 import { requestArtworkUploadUrl, uploadArtworkFile } from '../admin-api';
 import { useCatalog } from '../catalog-store';
+import { refreshedDraftRevision } from '../draft-refresh';
 import { useNotifications } from '../notifications';
 import type { DraftRelease } from '../admin-types';
 import { ArtworkPicker } from '../shared/ArtworkPicker';
@@ -54,6 +55,7 @@ export function ReleaseDetail({
     const { busy, run } = useBusy();
 
     const storedRelease = selectedReleaseId ? releases[selectedReleaseId] : undefined;
+    const previousServerRelease = useRef(storedRelease);
     const initial = newDraft ?? storedRelease;
     const [draft, setDraft] = useState<DraftRelease | undefined>(initial);
     const [linksText, setLinksText] = useState(() => formatLinks(initial?.links));
@@ -109,11 +111,14 @@ export function ReleaseDetail({
         if (!selectedReleaseId) return;
         const fromStore = releases[selectedReleaseId];
         if (!fromStore) return;
+        const previous = previousServerRelease.current;
+        previousServerRelease.current = fromStore;
         setDraft((current) => {
             if (!current) return fromStore;
             if (current.releaseId !== fromStore.releaseId) return fromStore;
             return {
                 ...current,
+                revision: refreshedDraftRevision(current, previous, fromStore),
                 publishState: fromStore.publishState,
                 updatedAt: fromStore.updatedAt ?? current.updatedAt,
             };
@@ -153,9 +158,9 @@ export function ReleaseDetail({
                 tags: parseTags(tagsText),
                 updatedAt: new Date().toISOString(),
             });
-            await saveRelease(payload, { isNew });
-            setDraft(payload);
-            if (isNew) onSavedNewRelease(payload);
+            const saved = await saveRelease(payload, { isNew });
+            setDraft(saved);
+            if (isNew) onSavedNewRelease(saved);
             notify(`Saved ${payload.title}`);
         });
     }
@@ -191,8 +196,7 @@ export function ReleaseDetail({
             });
             await uploadArtworkFile(upload, file);
             const next: DraftRelease = { ...draft, artwork: upload.artwork, updatedAt: new Date().toISOString() };
-            await saveRelease(next, { isNew: false });
-            setDraft(next);
+            setDraft(await saveRelease(next, { isNew: false }));
             notify(`Uploaded artwork for ${next.title}`);
         });
     }

@@ -1,4 +1,8 @@
-use super::{map_db_read_error, map_db_write_error, DbJsonObject};
+use super::{
+    map_db_read_error, map_db_write_error,
+    song_rename::{stale_draft, with_revision},
+    DbJsonObject,
+};
 use crate::{
     draft_release_key, draft_song_key, ApiError, DraftRelease, DraftSong, ObjectList,
     ObjectSummary, WriteResult,
@@ -54,7 +58,13 @@ async fn get_json_object(
         .ok_or_else(not_found)?;
 
     Ok(DbJsonObject {
-        text: row.get::<String, _>("document"),
+        text: with_revision(
+            serde_json::from_str(&row.get::<String, _>("document")).map_err(|_| {
+                ApiError::internal("invalid_stored_json", "stored draft is invalid JSON")
+            })?,
+            row.get("revision"),
+        )
+        .to_string(),
         e_tag: Some(revision_etag(row.get("revision"))),
     })
 }
@@ -141,39 +151,6 @@ pub async fn create_draft_song(
     })
 }
 
-pub async fn update_draft_song(
-    pool: &PgPool,
-    song_id: &str,
-    document: &Value,
-) -> Result<WriteResult, ApiError> {
-    let song = draft_song_fields(song_id, document)?;
-    let row = sqlx::query(
-        "UPDATE music_draft_songs
-         SET slug = $2,
-             title = $3,
-             document = $4,
-             revision = revision + 1,
-             updated_at = now()
-         WHERE song_id = $1
-         RETURNING revision",
-    )
-    .bind(song_id)
-    .bind(&song.slug)
-    .bind(&song.title)
-    .bind(Json(document.clone()))
-    .fetch_optional(pool)
-    .await
-    .map_err(map_db_write_error)?
-    .ok_or_else(|| ApiError::not_found(format!("draft song not found: {song_id}")))?;
-
-    Ok(WriteResult {
-        bucket: "rds".to_string(),
-        key: draft_song_key(song_id),
-        e_tag: Some(revision_etag(row.get("revision"))),
-        version_id: None,
-    })
-}
-
 pub async fn delete_draft_song(pool: &PgPool, song_id: &str) -> Result<(), ApiError> {
     let result = sqlx::query("DELETE FROM music_draft_songs WHERE song_id = $1")
         .bind(song_id)
@@ -240,7 +217,7 @@ pub async fn update_draft_release(
              document = $8,
              revision = revision + 1,
              updated_at = now()
-         WHERE release_id = $1
+         WHERE release_id = $1 AND revision = $9
          RETURNING revision",
     )
     .bind(release_id)
@@ -251,10 +228,11 @@ pub async fn update_draft_release(
     .bind(&release.release_date)
     .bind(&release.publish_state)
     .bind(Json(document.clone()))
+    .bind(document["revision"].as_i64().ok_or_else(stale_draft)?)
     .fetch_optional(pool)
     .await
     .map_err(map_db_write_error)?
-    .ok_or_else(|| ApiError::not_found(format!("draft release not found: {release_id}")))?;
+    .ok_or_else(stale_draft)?;
 
     Ok(WriteResult {
         bucket: "rds".to_string(),
@@ -280,7 +258,7 @@ pub async fn delete_draft_release(pool: &PgPool, release_id: &str) -> Result<(),
     Ok(())
 }
 
-fn draft_song_fields(song_id: &str, document: &Value) -> Result<DraftSong, ApiError> {
+pub(super) fn draft_song_fields(song_id: &str, document: &Value) -> Result<DraftSong, ApiError> {
     let song: DraftSong = serde_json::from_value(document.clone()).map_err(|err| {
         error!(song_id, error = %err, "Draft song payload cannot be parsed");
         ApiError::bad_request("invalid_song", "draft song payload cannot be parsed")
@@ -474,7 +452,13 @@ async fn backfill_recording_files(
     );
 
     Ok(Some(DbJsonObject {
-        text: refreshed.get::<String, _>("document"),
+        text: with_revision(
+            serde_json::from_str(&refreshed.get::<String, _>("document")).map_err(|_| {
+                ApiError::internal("invalid_stored_json", "stored draft is invalid JSON")
+            })?,
+            refreshed.get("revision"),
+        )
+        .to_string(),
         e_tag: Some(revision_etag(refreshed.get::<i64, _>("revision"))),
     }))
 }

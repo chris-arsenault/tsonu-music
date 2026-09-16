@@ -121,7 +121,7 @@ fn append_slug(base: &str, suffix: &str) -> String {
     }
 }
 
-fn slugify_component(value: &str) -> String {
+pub(crate) fn slugify_component(value: &str) -> String {
     value
         .trim()
         .to_ascii_lowercase()
