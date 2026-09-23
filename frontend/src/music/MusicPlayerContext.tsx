@@ -77,6 +77,7 @@ export interface MusicPlayerContextValue {
     loadError?: string;
     playbackError?: string;
     isPlaying: boolean;
+    isLooping: boolean;
     currentTime: number;
     duration: number;
     artworkSrc: string;
@@ -111,6 +112,7 @@ export interface MusicPlayerContextValue {
     setQuality: (value: string) => void;
     seek: (value: string) => void;
     togglePlay: () => void;
+    toggleLoop: () => void;
 }
 
 interface MusicPlayerProviderProps {
@@ -254,6 +256,7 @@ export function MusicPlayerProvider({ children, fallbackArtworkSrc }: MusicPlaye
     const [loadError, setLoadError] = useState<string>();
     const [playbackError, setPlaybackError] = useState<string>();
     const [isPlaying, setIsPlaying] = useState(false);
+    const [isLooping, setIsLooping] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
     const [playbackEngine, setPlaybackEngine] = useState<PlaybackEngine>('pending');
@@ -921,6 +924,17 @@ export function MusicPlayerProvider({ children, fallbackArtworkSrc }: MusicPlaye
             recordPlayComplete(context);
         }
 
+        const audio = audioRef.current;
+        if (isLooping && audio) {
+            // Keep the current source and its buffered audio for the next pass.
+            audio.currentTime = 0;
+            setCurrentTime(0);
+            void audio.play().catch((error: unknown) => {
+                recordPlaybackError(error, 'Playback could not restart.');
+            });
+            return;
+        }
+
         if (!releaseManifest || !selectedTrack) {
             return;
         }
@@ -957,6 +971,7 @@ export function MusicPlayerProvider({ children, fallbackArtworkSrc }: MusicPlaye
         loadError,
         playbackError,
         isPlaying,
+        isLooping,
         currentTime,
         duration,
         artworkSrc,
@@ -976,6 +991,7 @@ export function MusicPlayerProvider({ children, fallbackArtworkSrc }: MusicPlaye
         setQuality,
         seek,
         togglePlay,
+        toggleLoop: () => setIsLooping((looping) => !looping),
     };
 
     return (

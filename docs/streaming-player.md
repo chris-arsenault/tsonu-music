@@ -34,6 +34,17 @@ Playback uses:
 The player resolves all manifest `path` values against the media CDN base URL.
 Absolute `url` values in manifests are respected.
 
+The mini player's **Loop current track** toggle starts off and stays set until
+toggled again or the page reloads. At the end of a track, it seeks the existing
+audio element to zero and resumes playback instead of advancing. Manual track
+selection still works, and the newly selected track then repeats.
+
+Looping keeps the current source and buffer. Hls.js already defaults to
+`backBufferLength: Infinity`, retaining played segments while browser memory
+allows. Native HLS controls its own buffering. No custom cache is used, so zero
+repeat network traffic is not guaranteed if the browser discards audio or a
+segment was never buffered. Track and quality changes still load their sources.
+
 OpenGraph pages use the Ahara `website` module's `og_config` mode with shared
 RDS credentials from `/ahara/db/tsonu-music/*`. `/releases/{releaseSlug}` and
 `/tracks/{releaseSlug}/{trackSlug}` query the published metadata tables for

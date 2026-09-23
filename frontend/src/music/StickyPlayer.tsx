@@ -1,4 +1,4 @@
-import { AlertCircle, Info, LoaderCircle, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { AlertCircle, Info, LoaderCircle, Pause, Play, Repeat1, SkipBack, SkipForward } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import {
     formatQualityLabel,
@@ -152,6 +152,16 @@ export default function StickyPlayer() {
                         title="Next track"
                     >
                         <SkipForward aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        className="bottom-player__icon-button"
+                        onClick={player.toggleLoop}
+                        aria-label="Loop current track"
+                        aria-pressed={player.isLooping}
+                        title={player.isLooping ? 'Turn track loop off' : 'Turn track loop on'}
+                    >
+                        <Repeat1 aria-hidden="true" />
                     </button>
                 </div>
 
