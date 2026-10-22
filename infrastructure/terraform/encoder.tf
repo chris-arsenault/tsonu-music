@@ -262,6 +262,12 @@ resource "aws_lambda_function" "encoder" {
   timeout       = 180
   memory_size   = 2048
 
+  # Keep the source master, both HLS renditions, and FLAC on disk together.
+  # A nine-minute 24-bit/96 kHz stereo encode exceeds the 512 MB default.
+  ephemeral_storage {
+    size = 2048
+  }
+
   filename         = data.archive_file.encoder_lambda.output_path
   source_code_hash = data.archive_file.encoder_lambda.output_base64sha256
 

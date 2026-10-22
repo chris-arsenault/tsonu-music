@@ -42,6 +42,20 @@ The encoder downloads the source master to `/tmp`, runs `ffprobe` plus an
 generates a FLAC copy, uploads all playlists/segments/metadata to S3, and writes
 the final job status back to `music_encode_jobs`.
 
+The Lambda has 2,048 MB of ephemeral storage. The source master and all generated
+outputs coexist in `/tmp` until encoding and uploading finish; the 512 MB default
+is insufficient for a nine-minute 24-bit/96 kHz stereo WAV plus HLS and FLAC.
+The handler removes the job's work directory after either success or a handled
+failure.
+
+If FFmpeg fails before uploading (for example, `No space left on device` while
+writing FLAC), no generated assets from that attempt have reached S3. The failed
+job remains in `music_encode_jobs` as history and needs no database cleanup.
+Starting an encode clears the draft recording's generated files and duration;
+a successful retry fills them in again. The source master and published catalog
+are unaffected. After fixing the cause and deploying, use **Start encode** on
+the recording to create a new job using the existing source master.
+
 Successful jobs include measured duration, source codec, sample rate, channel
 count, loudness metadata, and file size/SHA-256 integrity fields for the compact
 asset list. Failed jobs are marked `failed` with a stable error code after the
