@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { getSession, signOut as cognitoSignOut } from './auth';
+import { loadUser, onUserChanged, signOut as endSession } from './auth';
 import { AuthContext, type AuthStatus } from './auth-context-value';
 
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
@@ -7,32 +7,34 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
     useEffect(() => {
         let mounted = true;
+        const apply = (user: unknown) => {
+            if (mounted) {
+                setStatus(user ? 'authed' : 'unauthed');
+            }
+        };
 
-        getSession()
-            .then((session) => {
-                if (mounted) {
-                    setStatus(session ? 'authed' : 'unauthed');
-                }
-            })
-            .catch(() => {
-                if (mounted) {
-                    setStatus('unauthed');
-                }
-            });
+        loadUser()
+            .then(apply)
+            .catch(() => apply(null));
+        let unsubscribe = () => {};
+        try {
+            unsubscribe = onUserChanged(apply);
+        } catch {
+            // Missing sign-in configuration; loadUser reports it as signed out.
+        }
 
         return () => {
             mounted = false;
+            unsubscribe();
         };
     }, []);
 
-    const signIn = useCallback(() => setStatus('authed'), []);
-
     const signOut = useCallback(() => {
-        cognitoSignOut();
         setStatus('unauthed');
+        endSession().catch((error: unknown) => console.error('Sign out failed:', error));
     }, []);
 
-    const value = useMemo(() => ({ status, signIn, signOut }), [status, signIn, signOut]);
+    const value = useMemo(() => ({ status, signOut }), [status, signOut]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

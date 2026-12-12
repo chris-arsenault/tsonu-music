@@ -1,118 +1,107 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import {
-    signIn,
-    submitSoftwareTokenMfa,
-    type SoftwareTokenMfaChallenge,
-} from './auth';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-const cognitoMocks = vi.hoisted(() => ({
-    authenticateUser: vi.fn(),
-    associateSoftwareToken: vi.fn(),
-    sendMFACode: vi.fn(),
-    verifySoftwareToken: vi.fn(),
+const users = vi.hoisted(() => ({
+    signinRedirectCallback: vi.fn(),
+    signinRedirect: vi.fn(async () => undefined),
+    signinSilent: vi.fn(),
+    getUser: vi.fn(),
+    removeUser: vi.fn(async () => undefined),
+    settings: undefined as unknown,
+}));
+
+vi.mock('oidc-client-ts', () => ({
+    UserManager: vi.fn(function (settings: unknown) {
+        users.settings = settings;
+        return users;
+    }),
+    WebStorageStateStore: vi.fn(),
 }));
 
 vi.mock('./runtime-config', () => ({
     getRuntimeConfig: () => ({
+        authIssuer: 'https://issuer.example/pool',
+        authDomain: 'auth.example',
         cognitoClientId: 'client-id',
-        cognitoUserPoolId: 'pool-id',
     }),
 }));
 
-vi.mock('amazon-cognito-identity-js', () => {
-    class AuthenticationDetails {
-        data: unknown;
+import { finishSignIn, getIdToken, signIn, signOut } from './auth';
 
-        constructor(data: unknown) {
-            this.data = data;
-        }
-    }
+const browser = {
+    location: {
+        origin: 'https://music.ahara.io',
+        pathname: '/',
+        search: '',
+        assign: vi.fn(),
+    },
+    history: { replaceState: vi.fn() },
+    localStorage: {},
+};
 
-    class CognitoUserPool {
-        data: unknown;
-
-        constructor(data: unknown) {
-            this.data = data;
-        }
-    }
-
-    class CognitoUser {
-        username: string;
-
-        constructor(data: { Username: string }) {
-            this.username = data.Username;
-        }
-
-        authenticateUser = cognitoMocks.authenticateUser;
-        associateSoftwareToken = cognitoMocks.associateSoftwareToken;
-        sendMFACode = cognitoMocks.sendMFACode;
-        verifySoftwareToken = cognitoMocks.verifySoftwareToken;
-    }
-
-    return {
-        AuthenticationDetails,
-        CognitoUser,
-        CognitoUserPool,
-    };
+beforeEach(() => {
+    browser.location.pathname = '/';
+    browser.location.search = '';
+    vi.stubGlobal('window', browser);
 });
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
 });
 
-describe('signIn MFA handling', () => {
-    test('returns a software-token challenge when Cognito asks for a TOTP code', async () => {
-        cognitoMocks.authenticateUser.mockImplementation((_details, callbacks) => {
-            callbacks.totpRequired('SOFTWARE_TOKEN_MFA', { delivery: 'software-token' });
-        });
+describe('managed login', () => {
+    test('sends the current admin page as sign-in state and this hostname root as callback', async () => {
+        browser.location.pathname = '/admin/songs';
+        browser.location.search = '?id=7';
 
-        const result = await signIn(' admin@example.com ', 'password');
+        await signIn();
 
-        expect(result).toMatchObject({
-            kind: 'software-token-mfa',
-            username: 'admin@example.com',
-            challengeName: 'SOFTWARE_TOKEN_MFA',
-            challengeParameters: { delivery: 'software-token' },
-        });
-    });
-
-    test('stops sign-in without local enrollment when Cognito requires MFA setup', async () => {
-        cognitoMocks.authenticateUser.mockImplementation((_details, callbacks) => {
-            callbacks.mfaSetup('MFA_SETUP', { required: true });
-        });
-
-        const result = await signIn('admin@example.com', 'password');
-
-        expect(cognitoMocks.associateSoftwareToken).not.toHaveBeenCalled();
-        expect(cognitoMocks.verifySoftwareToken).not.toHaveBeenCalled();
-        expect(result).toMatchObject({
-            kind: 'mfa-enrollment-required',
-            username: 'admin@example.com',
-            challengeName: 'MFA_SETUP',
-            challengeParameters: { required: true },
+        expect(users.signinRedirect).toHaveBeenCalledWith({ state: '/admin/songs?id=7' });
+        expect(users.settings).toMatchObject({
+            authority: 'https://issuer.example/pool',
+            client_id: 'client-id',
+            redirect_uri: 'https://music.ahara.io/',
+            response_type: 'code',
         });
     });
 
-    test('submits software-token MFA codes with Cognito challenge type', async () => {
-        const session = { token: 'session' };
-        const challenge = {
-            kind: 'software-token-mfa',
-            user: {
-                sendMFACode: cognitoMocks.sendMFACode,
-            },
-        } as unknown as SoftwareTokenMfaChallenge;
-        cognitoMocks.sendMFACode.mockImplementation((_code, callbacks) => {
-            callbacks.onSuccess(session);
-        });
+    test('returns to the admin page sign-in started on', async () => {
+        users.signinRedirectCallback.mockResolvedValue({ state: '/admin/releases' });
 
-        await expect(submitSoftwareTokenMfa(challenge, '123-456')).resolves.toBe(session);
-        expect(cognitoMocks.sendMFACode).toHaveBeenCalledWith(
-            '123456',
-            expect.objectContaining({
-                onSuccess: expect.any(Function),
-                onFailure: expect.any(Function),
-            }),
-            'SOFTWARE_TOKEN_MFA',
-        );
+        await finishSignIn();
+
+        expect(browser.history.replaceState).toHaveBeenCalledWith(null, '', '/admin/releases');
+    });
+
+    test('drops the code from the address when the exchange fails', async () => {
+        users.signinRedirectCallback.mockRejectedValue(new Error('invalid_grant'));
+
+        await expect(finishSignIn()).rejects.toThrow('invalid_grant');
+        expect(browser.history.replaceState).toHaveBeenCalledWith(null, '', '/');
+    });
+
+    test('sends the ID token, renewing an expired one', async () => {
+        users.getUser.mockResolvedValue({ expired: true, id_token: 'old' });
+        users.signinSilent.mockResolvedValue({ expired: false, id_token: 'renewed' });
+
+        await expect(getIdToken()).resolves.toBe('renewed');
+    });
+
+    test('treats a failed renewal as signed out', async () => {
+        users.getUser.mockResolvedValue({ expired: true, id_token: 'old' });
+        users.signinSilent.mockRejectedValue(new Error('invalid_grant'));
+
+        await expect(getIdToken()).resolves.toBeNull();
+    });
+
+    test('signs out of the pool session and returns to this hostname', async () => {
+        await signOut();
+
+        expect(users.removeUser).toHaveBeenCalled();
+        const logout = new URL(browser.location.assign.mock.calls[0][0] as string);
+        expect(logout.origin).toBe('https://auth.example');
+        expect(logout.pathname).toBe('/logout');
+        expect(logout.searchParams.get('client_id')).toBe('client-id');
+        expect(logout.searchParams.get('logout_uri')).toBe('https://music.ahara.io/');
     });
 });

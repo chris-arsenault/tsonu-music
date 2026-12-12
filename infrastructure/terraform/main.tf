@@ -70,10 +70,11 @@ module "frontend" {
   static_asset_path_patterns = ["masks/*"]
   runtime_config = {
     app = {
-      adminApiBaseUrl   = "https://${local.admin_api_hostname}"
-      cognitoClientId   = module.cognito_app.client_id
-      cognitoUserPoolId = module.ctx.cognito_user_pool_id
-      mediaBaseUrl      = "https://${local.media_hostname}"
+      adminApiBaseUrl = "https://${local.admin_api_hostname}"
+      authIssuer      = module.ctx.cognito_issuer
+      authDomain      = module.ctx.cognito_domain
+      cognitoClientId = module.cognito_app.client_id
+      mediaBaseUrl    = "https://${local.media_hostname}"
       rum = {
         enabled              = true
         applicationId        = aws_rum_app_monitor.player.app_monitor_id

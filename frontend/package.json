@@ -18,10 +18,10 @@
     "@dnd-kit/sortable": "^8.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@xyflow/react": "^12.11.2",
-    "amazon-cognito-identity-js": "^6.3.16",
     "aws-rum-web": "^3.0.0",
     "hls.js": "^1.6.16",
     "lucide-react": "^0.511.0",
+    "oidc-client-ts": "3.5.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-icons": "^4.12.0"

@@ -216,30 +216,6 @@
     margin: 0;
 }
 
-.admin-login-enrollment {
-    display: grid;
-    gap: 0.5rem;
-    border: 1px solid var(--admin-border);
-    border-left: 3px solid var(--admin-yellow);
-    border-radius: 2px;
-    padding: 0.85rem 1rem;
-    background: linear-gradient(90deg, rgba(224, 189, 94, 0.12), transparent 70%);
-}
-
-.admin-login-enrollment strong {
-    color: var(--admin-text);
-    font-family: var(--admin-font-ui);
-    font-size: 0.92rem;
-}
-
-.admin-login-enrollment p {
-    margin: 0;
-    color: var(--admin-muted);
-    font-family: var(--admin-font-mono);
-    font-size: 0.78rem;
-    line-height: 1.5;
-}
-
 .admin-loading {
     display: inline-flex;
     align-items: center;

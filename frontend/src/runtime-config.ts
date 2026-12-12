@@ -14,8 +14,9 @@ export interface RumRuntimeConfig {
 
 export interface AppRuntimeConfig {
     adminApiBaseUrl: string;
+    authIssuer?: string;
+    authDomain?: string;
     cognitoClientId?: string;
-    cognitoUserPoolId?: string;
     mediaBaseUrl: string;
     rum: RumRuntimeConfig;
 }
@@ -30,8 +31,9 @@ declare global {
 
 const DEFAULT_RUNTIME_CONFIG: AppRuntimeConfig = {
     adminApiBaseUrl: 'https://api.music.tsonu.com',
+    authIssuer: import.meta.env.VITE_AUTH_ISSUER,
+    authDomain: import.meta.env.VITE_AUTH_DOMAIN,
     cognitoClientId: import.meta.env.VITE_COGNITO_CLIENT_ID,
-    cognitoUserPoolId: import.meta.env.VITE_COGNITO_USER_POOL_ID,
     mediaBaseUrl: 'https://media.tsonu.com',
     rum: {
         enabled: false,
@@ -100,8 +102,9 @@ export function getRuntimeConfig(): AppRuntimeConfig {
 
     return {
         adminApiBaseUrl: optionalString(appConfig.adminApiBaseUrl) ?? DEFAULT_RUNTIME_CONFIG.adminApiBaseUrl,
+        authIssuer: optionalString(appConfig.authIssuer) ?? DEFAULT_RUNTIME_CONFIG.authIssuer,
+        authDomain: optionalString(appConfig.authDomain) ?? DEFAULT_RUNTIME_CONFIG.authDomain,
         cognitoClientId: optionalString(appConfig.cognitoClientId) ?? DEFAULT_RUNTIME_CONFIG.cognitoClientId,
-        cognitoUserPoolId: optionalString(appConfig.cognitoUserPoolId) ?? DEFAULT_RUNTIME_CONFIG.cognitoUserPoolId,
         mediaBaseUrl: optionalString(appConfig.mediaBaseUrl) ?? DEFAULT_RUNTIME_CONFIG.mediaBaseUrl,
         rum: readRumConfig(appConfig.rum),
     };

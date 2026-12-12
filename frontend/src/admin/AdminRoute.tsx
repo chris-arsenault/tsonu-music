@@ -6,7 +6,7 @@ import { Login } from './Login';
 import './AdminApp.css';
 
 function AdminRouteInner() {
-    const { status, signIn } = useAuth();
+    const { status } = useAuth();
 
     if (status === 'loading') {
         return (
@@ -23,7 +23,7 @@ function AdminRouteInner() {
         return <AdminApp />;
     }
 
-    return <Login onLogin={signIn} />;
+    return <Login />;
 }
 
 export function AdminRoute() {

@@ -4,7 +4,6 @@ export type AuthStatus = 'loading' | 'authed' | 'unauthed';
 
 export interface AuthContextValue {
     status: AuthStatus;
-    signIn: () => void;
     signOut: () => void;
 }
 
