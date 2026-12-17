@@ -24,8 +24,11 @@ keeps the first passage's resource namespace. Changing one transport preserves t
 simulation feeding it. A different composition receives a new namespace and crossfades
 with the outgoing graph. At most one outgoing graph stays alive.
 
-`core/programme.ts` advances on playback progress. After the minimum for a cue it waits
-for an accent, with a deadline for music without strong transients. The order covers
+`core/programme.ts` advances on playback progress. The public player and Lab Performance
+mode use `core/conductor.ts` to cue changes from sustained differences in pitch content,
+spectral balance and attack density. A deadline handles steady material. Studio retains
+the timed schedule for manual exploration. Both wait for an accent with a deadline for
+music without strong transients. The order covers
 all pieces before repeating. Track changes and explicit selection start fresh performances.
 Quality changes and asset uploads preserve the score. Reduced motion holds automatic
 passage and scene transitions during a track.

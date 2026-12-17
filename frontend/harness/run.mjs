@@ -140,13 +140,13 @@ try {
         if (!Array.isArray(reports) || !reports.length) throw new Error(reports.error ?? 'Missing composition results');
         const directory = argument('output', '');
         if (directory) mkdirSync(directory, { recursive: true });
-        for (const { id, entropy, suppressedAtFloor, full, low, answer } of reports) {
+        for (const { id, entropy, motion, suppressedAtFloor, full, low, answer } of reports) {
             if (directory) {
                 for (const [name, png] of Object.entries({ full, low, answer })) {
                     writeFileSync(join(directory, `${id}-${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
                 }
             }
-            console.log(JSON.stringify({ id, entropy, suppressedAtFloor }));
+            console.log(JSON.stringify({ id, entropy, motion, suppressedAtFloor }));
         }
     } else if (fixtures) {
         const reports = [];

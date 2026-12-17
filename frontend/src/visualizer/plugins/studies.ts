@@ -1,8 +1,7 @@
 import type { AuthoredScene } from '../core/authored-scene';
-import type { ParameterBinding } from '../core/bindings';
 import type { Passage } from '../core/programme';
 import { arrange, type Variation } from '../core/variation';
-import { composition, link, trails, type Node } from './score';
+import { composition, link, trails, value, type Node } from './score';
 
 const pigments = {
     periwinkle: [266, 42],
@@ -17,14 +16,10 @@ function dye(stock: keyof typeof pigments, reach: number): Node {
     return {
         id: 'ink', pluginId: 'Pigments', parameters: { hue, spread, chroma: 0.24 },
         bindings: [
-            value('hue', 'unfold', hue - reach, hue + reach, 0.7),
-            value('spread', 'confluence', spread - 8, spread + 8),
+            value('hue', 'accent', hue - 120, hue + 120),
+            value('spread', 'unfold', spread - reach * 0.6, spread + reach * 0.6),
         ],
     };
-}
-
-function value(parameter: string, feature: string, from: number, to: number, attack = 0, release = attack): ParameterBinding {
-    return { parameter, feature, outputRange: [from, to], attack, release, curve: 'linear' };
 }
 
 export const orreryAxes = {
@@ -45,15 +40,15 @@ export function orrery(entropy: string, passage: Passage = 'opening', pins?: Var
         { id: 'sky', pluginId: 'Firmament' },
         {
             id: 'ripple', pluginId: 'AudioImpulseField:centre-shockwave',
-            bindings: [{ ...value('onset', 'onset', 0, 0.64, 0.035, 0.57), mode: 'impulse' }],
+            bindings: [{ ...value('onset', 'onset', 0, 1, 0, 0.14), mode: 'impulse' }],
         },
         {
             id: 'crown', pluginId: 'Armillary', parameters: { lobes },
             bindings: [
                 value('tilt', 'unfold', polar ? 0.63 : 0.14, polar ? 1.27 : 0.76),
-                value('flute', 'bass', 0.04, opening ? 0.135 : 0.165, 0.27, 0.48),
-                { ...value('turn', 'mid', direction * 0.12, direction * (opening ? 0.36 : 0.58)), mode: 'rate' },
-                value('scale', 'unfold', opening ? 0.37 : 0.54, opening ? 0.47 : 0.78, 1.28),
+                value('flute', 'strike', 0.045, opening ? 0.14 : 0.16),
+                { ...value('turn', 'strike', direction * 0.23, direction * (opening ? 2.2 : 2.8)), mode: 'rate' },
+                value('scale', 'swell', opening ? 0.36 : 0.51, opening ? 0.62 : 0.88),
                 value('pearl', 'confluence', opening ? 0.14 : 0.27, opening ? 0.28 : 0.39, 0.44),
                 value('left', 'leftPulse', 0, 1),
                 value('right', 'rightPulse', 0, 1),
@@ -91,11 +86,11 @@ export function bloom(entropy: string, passage: Passage = 'opening', pins?: Vari
     const speed = rotation === 'parallel' ? 1 : -1;
     const plate = (id: 'oil' | 'water', sign: number): Node => ({
         id, pluginId: 'OilPlate', bindings: [
-            { ...value('turn', 'mid', sign * 0.086, sign * 0.35), mode: 'rate' },
+            { ...value('turn', 'strike', sign * 0.12, sign * 0.97), mode: 'rate' },
             value('viscosity', 'unfold', viscosity * 0.84, viscosity * 1.2),
             id === 'oil' ? value('scale', 'unfold', 1.04, 0.86) : value('scale', 'unfold', 0.62, 1.19),
             value('swell', id === 'oil' ? 'leftPulse' : 'rightPulse', 0, 1),
-            value('pull', 'bass', pull * 0.62, pull, 0.41, 0.62),
+            value('pull', 'thump', pull * 0.5, pull * 1.35),
         ],
     });
     return composition(entropy, [
@@ -106,11 +101,11 @@ export function bloom(entropy: string, passage: Passage = 'opening', pins?: Vari
         {
             id: 'flower', pluginId: 'Overprint', parameters: { petals: count },
             bindings: [
-                { ...value('turn', 'mid', 0.043 * speed, 0.21 * speed), mode: 'rate' },
-                value('radius', 'unfold', opening ? 0.26 : 0.53, opening ? 0.41 : 0.79, 1.13),
-                value('spread', 'bass', 0.21, 0.46, 0.18, 0.42),
+                { ...value('turn', 'strike', 0.08 * speed, 0.78 * speed), mode: 'rate' },
+                value('radius', 'swell', opening ? 0.29 : 0.5, opening ? 0.57 : 0.92),
+                value('spread', 'strike', 0.23, 0.39),
                 value('edge', 'trebleExcite', 0, 1, 0.04, 0.42),
-                { ...value('register', 'onset', 0, 1, 0.03, 0.36), mode: 'impulse' },
+                { ...value('register', 'onset', 0, 1, 0, 0.1), mode: 'impulse' },
                 value('aperture', 'confluence', 0, opening ? 0 : 0.296, 0.51),
                 value('paper', 'confluence', 0.31, 1),
             ],
@@ -151,9 +146,9 @@ export function sideband(entropy: string, passage: Passage = 'opening', pins?: V
         {
             id: 'city', pluginId: 'Highline', parameters: { density, height },
             bindings: [
-                { ...value('travel', 'lowMid', 0.014 * speed, speed * (opening ? 0.039 : 0.065)), mode: 'rate' },
-                value('tide', 'bass', 0.052, 0.17, 0.21, 0.39),
-                value('height', 'unfold', height * 0.84, height * 1.14),
+                { ...value('travel', 'thump', 0.026 * speed, speed * (opening ? 0.31 : 0.49)), mode: 'rate' },
+                value('tide', 'strike', 0.045, 0.28),
+                value('height', 'swell', height * 0.78, height * 1.34),
                 value('signal', 'trebleExcite', 0.12, 1.42, 0.04, 0.26),
                 value('sun', 'unfold', speed * 0.29, speed * -0.29),
             ],
@@ -162,8 +157,8 @@ export function sideband(entropy: string, passage: Passage = 'opening', pins?: V
             id: 'packets', pluginId: 'PacketField', parameters: { rows, aspect },
             bindings: [
                 value('loss', 'confluence', opening ? 0.11 : 0.24, opening ? 0.32 : 0.55, 0.65),
-                { ...value('break', 'onset', 0, opening ? 0.63 : 0.93, 0.045, 0.31), mode: 'impulse' },
-                value('push', 'bass', 0.086, opening ? 0.25 : 0.46, 0.18, 0.41),
+                value('break', 'strike', 0, opening ? 0.94 : 1.24),
+                value('push', 'thump', 0.075, opening ? 0.45 : 0.68),
             ],
         },
         { id: 'live', pluginId: 'Transmission' },

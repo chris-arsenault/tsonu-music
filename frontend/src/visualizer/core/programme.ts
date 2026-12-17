@@ -24,11 +24,13 @@ export function selectComposition(
     entropy: string,
     previous?: Selection,
     requested?: string,
+    preferred?: string,
 ): Selection {
     const choices = requested || !previous?.remaining.length ? catalogue : previous.remaining;
     const requestedPiece = choices.find(piece => piece.id === requested);
     const alternatives = choices.filter(piece => piece !== previous?.composition);
-    const composition = requestedPiece ?? createRng(entropy).pick(alternatives) ?? choices[0];
+    const composition = requestedPiece ?? alternatives.find(piece => piece.id === preferred)
+        ?? createRng(entropy).pick(alternatives) ?? choices[0];
     return { composition, remaining: choices.filter(piece => piece !== composition) };
 }
 
@@ -42,17 +44,19 @@ export function startProgramme(generation: number): ProgrammeState {
     return { generation, elapsed: 0, passage: 'opening' };
 }
 
+export interface ProgrammeFrame {
+    generation: number;
+    deltaSeconds: number;
+    minimumSeconds: number;
+    held: boolean;
+    reducedMotion?: boolean;
+    features: AudioFeatureBus;
+}
+
 /** Give the motif time to develop. Wait for an accent, with a deadline for legato passages. */
 export function advanceProgramme(
     state: ProgrammeState,
-    frame: {
-        generation: number;
-        deltaSeconds: number;
-        minimumSeconds: number;
-        held: boolean;
-        reducedMotion?: boolean;
-        features: AudioFeatureBus;
-    },
+    frame: ProgrammeFrame,
 ): { state: ProgrammeState; cue: 'hold' | 'answer' | 'next' } {
     if (frame.held) return { state, cue: 'hold' };
     if (frame.generation !== state.generation) {

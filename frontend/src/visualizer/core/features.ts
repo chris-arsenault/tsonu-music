@@ -111,6 +111,8 @@ export interface AudioFeatureBus {
 export interface RawOnset {
     audioTime: number;
     strength: number;
+    /** Measured in the attack's FFT window, before display-frame coalescing. */
+    lowExcitation: number;
 }
 
 /** What the worklet posts each analysis frame. Raw, unnormalized, audio-thread timestamps. */
@@ -579,6 +581,7 @@ function presentEvents(state: FeatureBusState, input: FeatureBusInput): FeatureB
         audioTime: onset.audioTime,
         playbackTime: onset.audioTime + state.audioToPlaybackOffset,
         strength: onset.strength,
+        metadata: { lowExcitation: onset.lowExcitation },
     }));
 
     const { beatEvents, lastEmittedBeatAudioTime, beatPhase } = advanceBeat(state, input, audible);

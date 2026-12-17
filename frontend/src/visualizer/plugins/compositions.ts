@@ -1,6 +1,6 @@
 import type { AuthoredScene } from '../core/authored-scene';
 import { bloom, bloomAxes, orrery, orreryAxes, sideband, sidebandAxes } from './studies';
-import { composition, link, trails } from './score';
+import { composition, link, trails, value } from './score';
 import type { Composition, Passage } from '../core/programme';
 import { assetResourceId } from '../core/wiring';
 import { arrange, type Variation } from '../core/variation';
@@ -13,11 +13,11 @@ export function filament(entropy: string, passage: Passage = 'opening'): Authore
         {
             id: 'fold', pluginId: 'RibbonPath',
             // Unroll the bundle into a wide fan and turn against the flow of the dust.
-            bindings: passage === 'opening' ? undefined : [
-                { parameter: 'width', feature: 'mid', outputRange: [0.23, 0.79], attack: 0.87, release: 0.45, curve: 'sqrt' },
-                { parameter: 'depth', feature: 'bass', outputRange: [0.06, 0.48], attack: 0.16, release: 0.39, curve: 'linear' },
-                { parameter: 'speed', feature: 'treble', outputRange: [-0.57, 0.42], attack: 0.5, release: 1.1, curve: 'linear' },
-                { parameter: 'twist', feature: 'bass', outputRange: [0.11, 1.1], attack: 0.2, release: 0.42, curve: 'linear' },
+            bindings: [
+                value('width', 'thump', 0.21, passage === 'opening' ? 0.6 : 0.81),
+                value('depth', 'strike', 0.12, 0.49),
+                value('speed', 'strike', 0.26, passage === 'opening' ? 2.25 : -2.5),
+                value('twist', 'thump', 0.21, 1.8),
             ],
         },
         { id: 'silk', pluginId: 'ThreadRenderer' },
@@ -74,7 +74,10 @@ export function filament(entropy: string, passage: Passage = 'opening'): Authore
 export function tidelands(entropy: string, passage: Passage = 'opening'): AuthoredScene {
     return composition(entropy, [
         { id: 'strikes', pluginId: 'OnsetTrain' },
-        { id: 'dunes', pluginId: 'SpectralRelief' },
+        {
+            id: 'dunes', pluginId: 'SpectralRelief',
+            bindings: [value('speed', 'strike', 4, 19), value('height', 'thump', 0.13, 0.4)],
+        },
         {
             id: 'tremor', pluginId: 'AudioImpulseField:centre-shockwave',
             bindings: [{
@@ -85,10 +88,12 @@ export function tidelands(entropy: string, passage: Passage = 'opening'): Author
         {
             id: 'sun', pluginId: 'Eclipse',
             // Move into totality. The leading edge of a strike lights the corona.
-            bindings: passage === 'opening' ? undefined : [
-                { parameter: 'arc', feature: 'lowMid', outputRange: [0.93, 1.94], attack: 1.5, release: 1.82, curve: 'sqrt' },
-                { parameter: 'radius', feature: 'bass', outputRange: [0.13, 0.189], attack: 1, release: 1.28, curve: 'linear' },
-                { parameter: 'aura', feature: 'transient', outputRange: [0.49, 1.44], attack: 0.06, release: 0.69, curve: 'linear' },
+            bindings: [
+                passage === 'opening'
+                    ? value('arc', 'mid', 1.08, 0.66, 1.2, 1.75)
+                    : value('arc', 'lowMid', 0.93, 1.94, 1.5, 1.82),
+                value('radius', 'thump', 0.126, passage === 'opening' ? 0.19 : 0.224),
+                value('aura', 'strike', 0.36, 1.65),
             ],
         },
         { id: 'shore', pluginId: 'Horizon' },
@@ -119,11 +124,15 @@ export function vesper(entropy: string, passage: Passage = 'opening'): AuthoredS
             id: 'glass', pluginId: 'RoseWindow',
             // Enlarge the drawing in the glass itself. Magnifying the texture
             // in the nave would turn its fine leading into blocks of pixels.
-            bindings: passage === 'opening' ? undefined : [
-                { parameter: 'turn', mode: 'rate', feature: 'mid', outputRange: [0.08, 0.44], attack: 0, release: 0, curve: 'linear' },
-                { parameter: 'bloom', feature: 'trebleExcite', outputRange: [0.11, 0.69], attack: 0.12, release: 0.68, curve: 'linear' },
-                { parameter: 'cut', feature: 'bass', outputRange: [0.16, 0.39], attack: 0.18, release: 0.45, curve: 'linear' },
-                { parameter: 'radius', feature: 'lowMid', outputRange: [1.44, 2.33], attack: 1.67, release: 2.2, curve: 'sqrt' },
+            bindings: [
+                passage === 'opening'
+                    ? { ...value('turn', 'strike', 0.16, 1.8), mode: 'rate' }
+                    : { ...value('turn', 'mid', 0.22, 0.92), mode: 'rate' },
+                value('bloom', 'trebleExcite', 0.21, 1.07, 0.03, 0.15),
+                value('cut', 'strike', 0.19, 0.4),
+                passage === 'opening'
+                    ? value('radius', 'thump', 0.94, 1.23)
+                    : value('radius', 'swell', 1.44, 2.53),
             ],
         },
         {
@@ -131,8 +140,8 @@ export function vesper(entropy: string, passage: Passage = 'opening'): AuthoredS
             // Retreat through the arches. A rate binding reverses velocity without
             // changing the integrated camera position on the cue.
             bindings: passage === 'opening' ? undefined : [
-                { parameter: 'travel', feature: 'mid', mode: 'rate', outputRange: [-0.14, -0.85], attack: 0, release: 0, curve: 'linear' },
-                { parameter: 'aperture', feature: 'lowMid', outputRange: [1.78, 2.65], attack: 1.42, release: 2.2, curve: 'sqrt' },
+                { ...value('travel', 'mid', -0.24, -1.32), mode: 'rate' },
+                value('aperture', 'strike', 1.74, 2.65),
                 { parameter: 'lantern', feature: 'trebleExcite', outputRange: [0.15, 1.37], attack: 0.05, release: 0.4, curve: 'sqrt' },
                 { parameter: 'ripple', feature: 'bass', outputRange: [0.46, 1.57], attack: 0.17, release: 0.64, curve: 'linear' },
             ],
@@ -158,7 +167,14 @@ export function verdigris(entropy: string, passage: Passage = 'opening'): Author
             id: 'current', pluginId: 'ProceduralVectorField:domain-warp',
             parameters: { strength: 0.72 }, bindings: [],
         },
-        { id: 'stone', pluginId: 'Marbling' },
+        {
+            id: 'stone', pluginId: 'Marbling',
+            bindings: [
+                { ...value('flow', 'strike', 0.14, 1.42), mode: 'rate' },
+                value('fold', 'thump', 0.43, 0.61),
+                value('leaf', 'strike', 0.29, 1.46),
+            ],
+        },
         {
             id: 'gilt', pluginId: 'Inlay',
             // Pull the gold apart along the same currents that drew the stone.
@@ -216,7 +232,7 @@ export function moth(entropy: string, passage: Passage = 'opening', pins?: Varia
             id: 'breath', pluginId: `ProceduralVectorField:${choices.current}`,
             parameters: { strength: 0.5, scale: 1.27 },
             bindings: [
-                { parameter: 'strength', feature: 'bass', outputRange: [0.26, 0.8], attack: 0.22, release: 0.49, curve: 'linear' },
+                value('strength', 'thump', 0.26, 0.98),
                 { parameter: 'scale', feature: 'unfold', outputRange: [1.06, 1.51], attack: 0, release: 0, curve: 'linear' },
             ],
         },
@@ -257,18 +273,17 @@ export function moth(entropy: string, passage: Passage = 'opening', pins?: Varia
         {
             id: 'mirror', pluginId: `SymmetryTransform:${choices.fold}`, parameters: { sectors: 6 },
             bindings: choices.fold === 'kaleidoscope' ? [{
-                parameter: 'spin', mode: 'rate', feature: 'mid', outputRange: [0.04, 0.17],
+                parameter: 'spin', mode: 'rate', feature: 'strike', outputRange: [0.08, 1.14],
                 attack: 0, release: 0, curve: 'linear',
             }] : [],
         },
         {
             id: 'pigment', pluginId: 'ProceduralPalette', seed: 0.18,
             parameters: { hue, depth: 1, spread: -0.39 },
-            bindings: [{
-                parameter: 'hue', feature: 'unfold',
-                outputRange: opening ? [hue - 0.039, hue + 0.056] : [hue + 0.155, hue + 0.075],
-                attack: 0.54, release: 0.54, curve: 'linear',
-            }],
+            bindings: [
+                value('hue', 'accent', hue - 0.24, hue + 0.24),
+                value('spread', 'unfold', -0.39, opening ? -0.32 : -0.57),
+            ],
         },
         { id: 'dye', pluginId: 'PaletteMapper', parameters: { strength: 0.985 }, bindings: [] },
         { id: 'outline', pluginId: `EdgeContourTransform:${edge}`, parameters: { strength: 0.24 }, bindings: [] },
@@ -276,7 +291,7 @@ export function moth(entropy: string, passage: Passage = 'opening', pins?: Varia
             id: 'relief', pluginId: 'LayerMixer:add',
             parameters: { sourceWeight: 0.79, overlayWeight: 0.27 },
             bindings: [
-                { parameter: 'overlayWeight', feature: 'onset', mode: 'impulse', outputRange: [0.17, 0.64], attack: 0.02, release: 0.32, curve: 'linear' },
+                value('overlayWeight', 'strike', 0.17, 0.87),
             ],
         },
         { id: 'transport', pluginId: 'SceneHistoryWarp:zoom', parameters: { strength: 0.17 }, bindings: [] },

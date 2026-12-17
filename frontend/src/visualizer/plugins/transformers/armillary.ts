@@ -51,8 +51,12 @@ float shape(vec3 p){
     float r=length(p.xy);
     vec2 v=p.xy/max(.0001,r);
     vec2 z=product(v,v);
-    vec2 b=product(z,v);
-    if (uLobes>3.5) b=uLobes>4.5 ? product(b,z) : product(z,z);
+    // Rotate between adjacent circular harmonics. Each term closes exactly
+    // around the ring, even while another lobe grows out of its neighbour.
+    vec2 three=product(z,v);
+    vec2 four=product(z,z);
+    float phase=abs(uLobes-4.)*1.570796327;
+    vec2 b=cos(phase)*four+sin(phase)*(uLobes<4. ? three : product(three,z));
     vec2 wall=vec2(r-.618-uFlute*b.x,p.z-.141*b.y);
     float rib=.019*(b.x*b.x-b.y*b.y);
     float swell=.022*(uLeft+uRight-1.+v.x*(uRight-uLeft));

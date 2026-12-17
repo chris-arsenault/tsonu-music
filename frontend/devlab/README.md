@@ -7,12 +7,13 @@ the public site. Only `devlab/audio/` is gitignored because its music is local t
 cd frontend && pnpm dev:visualizer
 ```
 
-Serves on <http://127.0.0.1:26010> — the 26xxx range Sulion exposes, one along from
-`catalyst-castellum` on 26007.
+Serves on <http://127.0.0.1:26010> — use port **26010** in Sulion.
 
-Click **Start** to create the audio context and run the kernel. The scene graph editor then opens
-below the canvas. Its **Editor** button hides or restores the dock without losing the document being
-edited.
+Click **Start** to play a live **Performance**. The right rail explains the last musical cue
+and shows the slow cycles. Switch to **Studio** for manual variation, the existing timed
+schedule and the graph editor. **Editor** hides or restores the dock without losing the
+document being edited. Release a captured document before switching back to Performance.
+See the [Lab guide](../../docs/visualizer.md#performance) for the listening and blending rules.
 
 The editor exists only here. The public `VisualizerPanel` does not import it, expose an editor button,
 or respond to a debug query parameter.
@@ -29,7 +30,8 @@ the image-dream family reachable here.
 
 ## Audio
 
-`audio/*.ogg` are the five mood beds from `../catalyst-castellum`, with their stems mixed down.
+The track menu discovers `audio/*.ogg` and prefers `parallax.ogg` if present. The five
+original tracks are mood beds from `../catalyst-castellum`, with their stems mixed down.
 Regenerate with `bash ./sync-audio.sh`.
 
 The stems are mixed rather than used individually on purpose: a single `pulse` or `noise` layer

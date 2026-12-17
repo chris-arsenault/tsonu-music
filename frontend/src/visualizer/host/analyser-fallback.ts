@@ -10,32 +10,12 @@
  * render-loop jank, which is exactly what ADR-0001 chose the worklet to avoid — but a scene that
  * responds with imprecise timing is far better than one that does not respond at all.
  *
- * The framing mirrors the worklet's and calls the same pure functions from `core/analysis`, so the
+ * The framing mirrors the worklet's and calls the same pure functions from `core/analysis-frame`, so the
  * two paths produce the same shape of snapshot from the same arithmetic.
  */
 
-import {
-    bandEnergy,
-    createBeatTracker,
-    createOnsetDetector,
-    detectOnset,
-    observeOnset,
-    peak,
-    resetOnsetDetector,
-    rms,
-    spectralCentroid,
-    spectralFlux,
-    SPECTRAL_BANDS,
-    type BandName,
-    type BeatTrackerState,
-    type OnsetDetectorState,
-} from '../core/analysis';
-import { computeMagnitudeSpectrum, createSpectrumScratch } from '../core/fft';
-import type { FeatureSnapshot, RawOnset } from '../core/features';
-
-const FFT_SIZE = 1024;
-const POSTED_SPECTRUM_BINS = 64;
-const POSTED_WAVEFORM_SAMPLES = 128;
+import { createPolledAnalysis } from '../core/analysis-frame';
+import type { FeatureSnapshot } from '../core/features';
 
 export interface AnalyserAnalysis {
     /** Computes a snapshot from the current analyser contents. Called once per frame by the loop. */
@@ -50,39 +30,16 @@ export function createAnalyserAnalysis(
     context: AudioContext,
     source: AudioNode,
 ): AnalyserAnalysis {
-    const mixed = context.createAnalyser();
-    mixed.fftSize = FFT_SIZE;
-    // The pure analysis does its own windowing and smoothing; the node should hand over raw frames.
-    mixed.smoothingTimeConstant = 0;
-
-    // Stereo balance needs the channels apart, which the mixed analyser cannot give.
+    let frame = createPolledAnalysis(context.sampleRate);
     const splitter = context.createChannelSplitter(2);
     const left = context.createAnalyser();
     const right = context.createAnalyser();
     for (const analyser of [left, right]) {
-        analyser.fftSize = FFT_SIZE;
+        analyser.fftSize = frame.size;
         analyser.smoothingTimeConstant = 0;
     }
 
-    const scratch = createSpectrumScratch(FFT_SIZE);
-    const frame = new Float32Array(FFT_SIZE);
-    const channel = new Float32Array(FFT_SIZE);
-    const previousMagnitude = new Float32Array(FFT_SIZE / 2);
-    const bands = {} as Record<BandName, number>;
-    for (const band of SPECTRAL_BANDS) {
-        bands[band.name] = 0;
-    }
-
-    let hasPreviousMagnitude = false;
-    let onsetDetector: OnsetDetectorState = createOnsetDetector();
-    let beatTracker: BeatTrackerState = createBeatTracker();
-    let pendingOnsets: RawOnset[] = [];
     let connected = false;
-
-    const channelLevel = (analyser: AnalyserNode): number => {
-        analyser.getFloatTimeDomainData(channel);
-        return rms(channel);
-    };
 
     const connect = (): void => {
         if (connected) {
@@ -91,7 +48,6 @@ export function createAnalyserAnalysis(
 
         // A parallel branch that terminates here, exactly as the worklet's did: none of these nodes
         // is connected onward, so nothing on the analysis side can reach the output.
-        source.connect(mixed);
         source.connect(splitter);
         splitter.connect(left, 0);
         splitter.connect(right, 1);
@@ -102,58 +58,13 @@ export function createAnalyserAnalysis(
 
     return {
         pull(): FeatureSnapshot {
-            mixed.getFloatTimeDomainData(frame);
-            computeMagnitudeSpectrum(scratch, frame);
-            const magnitude = scratch.magnitude;
-
-            const flux = hasPreviousMagnitude ? spectralFlux(magnitude, previousMagnitude) : 0;
-            previousMagnitude.set(magnitude);
-            hasPreviousMagnitude = true;
-
-            const detected = detectOnset(onsetDetector, flux, context.currentTime);
-            onsetDetector = detected.state;
-            if (detected.onset) {
-                pendingOnsets.push({ audioTime: context.currentTime, strength: detected.strength });
-                beatTracker = observeOnset(beatTracker, context.currentTime);
-            }
-
-            for (const band of SPECTRAL_BANDS) {
-                bands[band.name] = bandEnergy(
-                    magnitude,
-                    FFT_SIZE,
-                    context.sampleRate,
-                    band.lowHz,
-                    band.highHz,
-                );
-            }
-
-            const onsets = pendingOnsets;
-            pendingOnsets = [];
-
-            return {
-                audioTime: context.currentTime,
-                rms: rms(frame),
-                peak: peak(frame),
-                bands: { ...bands },
-                spectralCentroidHz: spectralCentroid(magnitude, FFT_SIZE, context.sampleRate),
-                spectralFlux: flux,
-                leftLevel: channelLevel(left),
-                rightLevel: channelLevel(right),
-                beatPeriodSeconds: beatTracker.periodSeconds,
-                beatConfidence: beatTracker.confidence,
-                beatAnchorAudioTime: beatTracker.anchorTime,
-                onsets,
-                spectrum: decimate(magnitude, POSTED_SPECTRUM_BINS),
-                waveform: decimate(frame, POSTED_WAVEFORM_SAMPLES),
-            };
+            left.getFloatTimeDomainData(frame.left);
+            right.getFloatTimeDomainData(frame.right);
+            return frame.pull(context.currentTime);
         },
 
         reset(): void {
-            onsetDetector = resetOnsetDetector(onsetDetector);
-            beatTracker = createBeatTracker();
-            pendingOnsets = [];
-            previousMagnitude.fill(0);
-            hasPreviousMagnitude = false;
+            frame = createPolledAnalysis(context.sampleRate);
         },
 
         connect,
@@ -163,7 +74,6 @@ export function createAnalyserAnalysis(
                 return;
             }
 
-            source.disconnect(mixed);
             source.disconnect(splitter);
             connected = false;
         },
@@ -173,23 +83,4 @@ export function createAnalyserAnalysis(
             splitter.disconnect();
         },
     };
-}
-
-/** Averages `source` down to `length` buckets. Mirrors the worklet's decimation. */
-function decimate(source: Float32Array, length: number): Float32Array {
-    const output = new Float32Array(length);
-    const stride = source.length / length;
-
-    for (let i = 0; i < length; i += 1) {
-        const start = Math.floor(i * stride);
-        const end = Math.min(source.length, Math.floor((i + 1) * stride));
-
-        let sum = 0;
-        for (let j = start; j < end; j += 1) {
-            sum += source[j];
-        }
-        output[i] = end > start ? sum / (end - start) : 0;
-    }
-
-    return output;
 }

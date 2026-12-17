@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import type { Plugin, ResolvedConfig } from 'vite';
 
@@ -19,10 +20,11 @@ import type { Plugin, ResolvedConfig } from 'vite';
 const SUFFIX = '?audio-worklet';
 const DEV_PREFIX = '/@audio-worklet/';
 
-async function bundleWorklet(entry: string): Promise<string> {
+async function bundleWorklet(entry: string) {
     const result = await build({
         entryPoints: [entry],
         bundle: true,
+        metafile: true,
         write: false,
         format: 'esm',
         target: 'es2022',
@@ -31,7 +33,7 @@ async function bundleWorklet(entry: string): Promise<string> {
         external: [],
     });
 
-    return result.outputFiles[0].text;
+    return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }
 
 export function audioWorklet(): Plugin {
@@ -66,7 +68,10 @@ export function audioWorklet(): Plugin {
             }
 
             const entry = id.slice(0, -SUFFIX.length);
-            const code = await bundleWorklet(entry);
+            const { code, inputs } = await bundleWorklet(entry);
+            // Vite sees only a URL export. Register the files esbuild inlined
+            // so changes inside the detector also invalidate that export.
+            for (const input of inputs) this.addWatchFile(resolve(input));
 
             if (config.command === 'build') {
                 const reference = this.emitFile({

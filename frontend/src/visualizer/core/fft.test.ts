@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
     binFrequency,
     computeMagnitudeSpectrum,
+    computeStereoSpectrum,
     createSpectrumScratch,
     hannWindow,
     isPowerOfTwo,
@@ -55,6 +56,20 @@ describe('fft', () => {
 
         const expectedBin = Math.round((toneHz * FFT_SIZE) / SAMPLE_RATE);
         expect(peakBin(scratch.magnitude)).toBeCloseTo(expectedBin, 0);
+    });
+
+    test('one packed transform matches the per-bin power of two independent channels', () => {
+        const scratch = createSpectrumScratch(FFT_SIZE);
+        const left = sineWave(220, FFT_SIZE);
+        const right = sineWave(221.6, FFT_SIZE, 0.65);
+        computeMagnitudeSpectrum(scratch, left);
+        const l = scratch.magnitude.slice();
+        computeMagnitudeSpectrum(scratch, right);
+        const r = scratch.magnitude.slice();
+        computeStereoSpectrum(scratch, left, right);
+        for (let i = 0; i < l.length; i++) {
+            expect(scratch.magnitude[i]).toBeCloseTo(Math.hypot(l[i], r[i]) * Math.SQRT1_2, 6);
+        }
     });
 
     test('a higher tone lands in a higher bin', () => {

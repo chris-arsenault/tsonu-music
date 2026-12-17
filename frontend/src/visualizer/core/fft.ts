@@ -135,6 +135,26 @@ export function computeMagnitudeSpectrum(scratch: SpectrumScratch, samples: Floa
     }
 }
 
+/**
+ * Pack stereo as L + iR. The power of bin k and its mirror sums to twice
+ * |L[k]|² + twice |R[k]|² because each input is real. The cross terms
+ * cancel, so even opposite-phase tones retain their energy in one FFT.
+ * Identical channels match computeMagnitudeSpectrum's mono scale.
+ */
+export function computeStereoSpectrum(scratch: SpectrumScratch, left: Float32Array, right: Float32Array): void {
+    const { size, window, real, imaginary, magnitude, reversal } = scratch;
+    for (let i = 0; i < size; i++) {
+        real[i] = left[i] * window[i];
+        imaginary[i] = right[i] * window[i];
+    }
+    fftInPlace(real, imaginary, reversal);
+    for (let i = 0; i < magnitude.length; i++) {
+        const mirror = i === 0 ? 0 : size - i;
+        const power = real[i] ** 2 + imaginary[i] ** 2 + real[mirror] ** 2 + imaginary[mirror] ** 2;
+        magnitude[i] = Math.sqrt(power) / size;
+    }
+}
+
 /** Centre frequency of a magnitude bin, in Hz. */
 export function binFrequency(bin: number, fftSize: number, sampleRate: number): number {
     return (bin * sampleRate) / fftSize;

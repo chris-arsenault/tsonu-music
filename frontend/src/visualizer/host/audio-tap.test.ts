@@ -23,6 +23,13 @@ class FakeAudioWorkletNode extends FakeAudioNode {
 class FakeAudioContext {
     static instances: FakeAudioContext[] = [];
 
+    readonly sampleRate = 48000;
+    readonly splitter = new FakeAudioNode();
+    readonly createChannelSplitter = vi.fn(() => this.splitter);
+    readonly createAnalyser = vi.fn(() => Object.assign(new FakeAudioNode(), {
+        frequencyBinCount: 4096,
+        getFloatFrequencyData: vi.fn(),
+    }));
     readonly source = new FakeAudioNode();
     readonly output = new FakeAudioNode() as FakeAudioNode & { gain: { value: number } };
     readonly destination = new FakeAudioNode();
@@ -47,17 +54,37 @@ describe('audio tap lifetime', () => {
         FakeAudioWorkletNode.instances = [];
     });
 
+    test('the longer stereo windows only connect while listening for musical sections', async () => {
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        vi.stubGlobal('AudioWorkletNode', FakeAudioWorkletNode);
+        const tap = await acquireTap({ paused: false } as HTMLMediaElement);
+        const context = FakeAudioContext.instances[0];
+        expect(context.createAnalyser).not.toHaveBeenCalled();
+        const probe = tap.openSpectrum();
+        expect(context.splitter.connect).toHaveBeenCalledTimes(2);
+        const { left, right } = probe.read();
+        expect(left).not.toBe(right);
+        for (const { value: analyser } of context.createAnalyser.mock.results) {
+            expect(analyser.getFloatFrequencyData).toHaveBeenCalledOnce();
+            expect(analyser.connect).not.toHaveBeenCalled();
+        }
+        probe.dispose();
+        expect(context.source.disconnect).toHaveBeenCalledExactlyOnceWith(context.splitter);
+        expect(context.output.disconnect).not.toHaveBeenCalled();
+        tap.dispose();
+    });
+
     test('preserves short strikes between draws, discards old ones and flushes on seek', async () => {
         vi.stubGlobal('AudioContext', FakeAudioContext);
         vi.stubGlobal('AudioWorkletNode', FakeAudioWorkletNode);
         const tap = await acquireTap({ paused: false } as HTMLMediaElement);
         const post = (audioTime: number, hit = false) => FakeAudioWorkletNode.instances[0].port.onmessage?.({
-            data: { audioTime, rms: 0.12, onsets: hit ? [{ audioTime, strength: 0.8 }] : [] },
+            data: { audioTime, rms: 0.12, onsets: hit ? [{ audioTime, strength: 0.8, lowExcitation: 0.61 }] : [] },
         } as MessageEvent);
         post(1, true);
         post(3, true);
         post(3.02);
-        expect(tap.takeSnapshot()).toMatchObject({ audioTime: 3.02, onsets: [{ audioTime: 3, strength: 0.8 }] });
+        expect(tap.takeSnapshot()).toMatchObject({ audioTime: 3.02, onsets: [{ audioTime: 3, strength: 0.8, lowExcitation: 0.61 }] });
         expect(tap.takeSnapshot()).toBeUndefined();
         post(4, true);
         tap.reset();

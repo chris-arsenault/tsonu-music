@@ -106,7 +106,7 @@ describe('section 26: audio-reactive effects follow currently audible music', ()
 
         // An onset detected just before the pause.
         bus = advanceFeatureBus(bus, {
-            snapshot: snapshot({ onsets: [{ audioTime: 99.99, strength: 1 }] }),
+            snapshot: snapshot({ onsets: [{ audioTime: 99.99, strength: 1, lowExcitation: 0.75 }] }),
             clock,
             effects: [],
             currentAudioTime: 100,

@@ -9,6 +9,7 @@
 
 import { createAnalyserAnalysis, type AnalyserAnalysis } from './analyser-fallback';
 import type { FeatureSnapshot } from '../core/features';
+import type { StereoSpectrum } from '../core/sections';
 import type { AnalysisCommand } from './analysis-worklet';
 // Bundled by `vite-plugins/audio-worklet.ts` into a single import-free script, because an
 // `AudioWorkletGlobalScope` has no module graph and no `window`. Vite's worker pipeline satisfies
@@ -27,6 +28,8 @@ export interface AudioTap {
     analysisPath(): 'worklet' | 'main-thread';
     /** Latest snapshot, or undefined if none has arrived since the last read. */
     takeSnapshot(): FeatureSnapshot | undefined;
+    /** Optional longer windows on a separate, silent branch for section detection. */
+    openSpectrum(): { read(): StereoSpectrum; dispose(): void };
     /** `outputLatency + baseLatency`, with a fallback where `outputLatency` is unreported. */
     latencySeconds(): number;
     /** Drops the worklet's short-term history. Called on seek and track change. */
@@ -164,6 +167,31 @@ async function createTap(element: HTMLMediaElement): Promise<AudioTap> {
             }
 
             return snapshot;
+        },
+
+        openSpectrum() {
+            const splitter = context.createChannelSplitter(2);
+            const channels = [context.createAnalyser(), context.createAnalyser()];
+            const sampleRate = context.sampleRate;
+            channels.forEach((analyser, index) => {
+                analyser.fftSize = Math.min(32768, 2 ** Math.round(Math.log2(sampleRate * 0.18)));
+                analyser.smoothingTimeConstant = 0;
+                splitter.connect(analyser, index);
+            });
+            const left = new Float32Array(channels[0].frequencyBinCount);
+            const right = new Float32Array(left.length);
+            source.connect(splitter);
+            return {
+                read() {
+                    channels[0].getFloatFrequencyData(left);
+                    channels[1].getFloatFrequencyData(right);
+                    return { left, right, sampleRate };
+                },
+                dispose() {
+                    source.disconnect(splitter);
+                    splitter.disconnect();
+                },
+            };
         },
 
         latencySeconds() {

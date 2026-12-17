@@ -6,6 +6,7 @@
  * metadata rather than resetting the scene.
  */
 
+import type { Morph, Transition } from '../core/conductor';
 import type { CompiledGraph } from '../core/graph';
 import {
     advanceCrossfade,
@@ -40,7 +41,7 @@ import { simulationDelta, type DiagnosticsControls } from '../core/diagnostics';
 import { graphCycles } from '../core/loop-gain';
 import { planTargets } from '../core/render-plan';
 import { freshSceneEntropy, instanceSeed } from '../core/random';
-import { selectComposition, type Passage } from '../core/programme';
+import { selectComposition, type Composition, type Passage } from '../core/programme';
 import { arrange, type Variation } from '../core/variation';
 import { advanceGestures, gestureValues, restingGesture } from '../core/gestures';
 import { COMPOSITIONS } from '../plugins/compositions';
@@ -64,6 +65,7 @@ import type { DistributedBinding } from '../core/audio-mapping';
 import type { ParameterBinding } from '../core/bindings';
 
 export interface RendererFrame {
+    morph?: Morph;
     clock: PlaybackClock;
     features: AudioFeatureBus;
     deltaSeconds: number;
@@ -109,10 +111,11 @@ export interface Renderer {
     /** Replaces what drives one live instance's parameters. No teardown. */
     setNodeBindings(nodeId: string, bindings: readonly ParameterBinding[]): boolean;
     /** Select a fresh performance, optionally of a specific composition in the Lab. */
-    newScene(compositionId?: string): boolean;
+    newScene(compositionId?: string, transition?: Transition): boolean;
     minimumSeconds(): number;
-    playAnswer(): boolean;
+    playAnswer(choices?: Variation): boolean;
     variation(): Variation;
+    axes(): Composition['axes'];
     vary(axis: string, value: string, passage: Passage): boolean;
     /** Replaces the resolvable asset set. Takes effect on the next rebuild. */
     setAssets(ids: readonly string[]): void;
@@ -332,7 +335,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
     // Both scheduled and held documents take this path. A rejected edit leaves the last
     // good graph, its controls and the current scheduler position untouched.
-    function applyDocument(next: AuthoredScene, hold: boolean): boolean {
+    function applyDocument(next: AuthoredScene, hold: boolean, transition?: Transition): boolean {
         const resolved = resolveAuthoredScene(next, registry, { requireSceneState: true });
         if (!resolved.ok) {
             sceneProblems = resolved.problems;
@@ -355,6 +358,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             const policy = departing.node.definition.deactivationPolicy ?? 'immediate';
             departing.instance.deactivate({ policy, clock: lastClock });
             const retirement = beginRetirement(departing.instanceId, policy);
+            if (transition && !isRetired(retirement)) {
+                retirement.durationSeconds = Math.max(transition.seconds, retirement.durationSeconds);
+            }
             if (changed && !isRetired(retirement) && lastClock.state === 'playing') {
                 retiring.push({ active: departing, retirement });
             } else {
@@ -370,7 +376,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         sceneProblems = [];
         layers = selectKernelInputs(layersForGraph(scene.graph), scene.kernel.compositeInputs);
         if (changed) {
-            crossfades = retiring.length ? crossfadesBetween(previousLayers, layers) : [];
+            crossfades = retiring.length ? crossfadesBetween(previousLayers, layers, transition?.seconds) : [];
             clearSceneHistory = true;
         }
         runtime.setGraph(scene.graph, instances);
@@ -382,11 +388,11 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         return true;
     }
 
-    function play(compositionId?: string): boolean {
+    function play(compositionId?: string, transition?: Transition): boolean {
         const token = freshSceneEntropy();
-        const next = selectComposition(COMPOSITIONS, token, selection, compositionId);
-        const choices = arrange(next.composition.axes ?? {}, token);
-        if (!applyDocument(next.composition.score(token, 'opening', choices), false)) return false;
+        const next = selectComposition(COMPOSITIONS, token, selection, compositionId, transition?.preferred);
+        const choices = arrange(next.composition.axes ?? {}, token, transition?.pins);
+        if (!applyDocument(next.composition.score(token, 'opening', choices), false, transition)) return false;
         variation = choices;
         selection = next;
         return true;
@@ -445,7 +451,10 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
                 if (frame.clearTransients) gestures = restingGesture;
                 const step = frame.controls ? simulationDelta(frame.controls, frame.deltaSeconds) : frame.deltaSeconds;
-                gestures = advanceGestures(gestures, frame.features.continuous, frame.profile.reducedMotion ? 0 : step);
+                gestures = advanceGestures(
+                    gestures, frame.features.continuous, frame.profile.reducedMotion ? 0 : step,
+                    frame.features.events.onset,
+                );
                 const features = { ...frame.features, gestures: gestureValues(gestures) };
                 gradeParameters = resolveParameters(
                     gradeParameters,
@@ -464,6 +473,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 const stats = runtime.renderFrame({
                     clock: frame.clock,
                     features,
+                    morph: frame.morph,
                     deltaSeconds: frame.deltaSeconds,
                     qualityScale: frame.profile.renderScale,
                     renderWidth: canvas.width,
@@ -530,7 +540,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
             liveParameters() {
                 return Object.fromEntries(
-                    instances.map((entry) => [entry.instanceId, { ...entry.parameters }]),
+                    instances.map((entry) => [entry.instanceId, { ...(entry.drawn ?? entry.parameters) }]),
                 );
             },
 
@@ -580,13 +590,15 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 return true;
             },
 
-            newScene(compositionId) {
-                return !held && play(compositionId);
+            newScene(compositionId, transition) {
+                return !held && play(compositionId, transition);
             },
 
             minimumSeconds() {
                 return selection.composition.minimumSeconds;
             },
+
+            axes: () => selection.composition.axes,
 
             variation() {
                 return variation;
@@ -601,10 +613,12 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 return true;
             },
 
-            playAnswer() {
+            playAnswer(choices = variation) {
                 // Same entropy, same node identities. Integrators, particles, terrain
                 // and history continue from the frame the accent landed on.
-                return !held && applyDocument(selection.composition.score(scene.entropy, 'answer', variation), false);
+                if (held || !applyDocument(selection.composition.score(scene.entropy, 'answer', choices), false)) return false;
+                variation = choices;
+                return true;
             },
 
             layerCount() {

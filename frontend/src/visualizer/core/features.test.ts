@@ -210,7 +210,7 @@ describe('latency compensation', () => {
     test('an onset is held until it is actually audible', () => {
         const detected = advanceFeatureBus(
             createFeatureBusState(),
-            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.9 }] }) }),
+            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.9, lowExcitation: 0.75 }] }) }),
         );
 
         // Detected at 100 but not audible until 100 + latency.
@@ -226,10 +226,21 @@ describe('latency compensation', () => {
         expect(due.pendingOnsets).toEqual([]);
     });
 
+    test('the bass accent arrives with the audible attack even if the live bands have fallen', () => {
+        const warm = advanceFeatureBus(createFeatureBusState(), input({ snapshot: snapshot() }));
+        const detected = advanceFeatureBus(warm, input({
+            snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.9, lowExcitation: 0.75 }] }),
+        }));
+        const quiet = snapshot({ bands: { ...snapshot().bands, bass: 0, subBass: 0 } });
+        const { bus } = tick(detected, 100 + LATENCY, { snapshot: quiet });
+        expect(bus.continuous.bassExcite).toBe(0);
+        expect(bus.events.onset[0].metadata?.lowExcitation).toBe(0.75);
+    });
+
     test('a presented event carries both audio time and playback time', () => {
         const detected = advanceFeatureBus(
             createFeatureBusState(),
-            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.5 }] }) }),
+            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.5, lowExcitation: 0.75 }] }) }),
         );
         const due = tick(detected, 100 + LATENCY);
 
@@ -241,7 +252,7 @@ describe('latency compensation', () => {
     test('an event is presented exactly once', () => {
         const detected = advanceFeatureBus(
             createFeatureBusState(),
-            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.5 }] }) }),
+            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.5, lowExcitation: 0.75 }] }) }),
         );
 
         const due = tick(detected, 100 + LATENCY);
@@ -260,7 +271,7 @@ describe('clock effects', () => {
     test('clearing pending events drops undelivered detections', () => {
         const detected = advanceFeatureBus(
             createFeatureBusState(),
-            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.9 }] }) }),
+            input({ snapshot: snapshot({ onsets: [{ audioTime: 100, strength: 0.9, lowExcitation: 0.75 }] }) }),
         );
         expect(detected.pendingOnsets.length).toBe(1);
 
@@ -278,7 +289,7 @@ describe('clock effects', () => {
         // A detection queued just before the freeze.
         state = advanceFeatureBus(
             state,
-            input({ snapshot: snapshot({ onsets: [{ audioTime: 99.99, strength: 1 }] }) }),
+            input({ snapshot: snapshot({ onsets: [{ audioTime: 99.99, strength: 1, lowExcitation: 0.75 }] }) }),
         );
 
         // Resuming gates anything older than the gate window.
@@ -294,7 +305,7 @@ describe('clock effects', () => {
 
         state = advanceFeatureBus(
             state,
-            input({ snapshot: snapshot({ onsets: [{ audioTime: afterGate, strength: 0.8 }] }), currentAudioTime: afterGate }),
+            input({ snapshot: snapshot({ onsets: [{ audioTime: afterGate, strength: 0.8, lowExcitation: 0.75 }] }), currentAudioTime: afterGate }),
         );
         state = tick(state, afterGate + LATENCY);
 
@@ -344,10 +355,10 @@ describe('beat presentation against a live tracker', () => {
 
             // An onset on every beat, plus one halfway between — a kick and an off-beat hat, which
             // is what makes the anchor move if anything does.
-            const onsets: { audioTime: number; strength: number }[] = [];
+            const onsets: FeatureSnapshot['onsets'] = [];
             while (nextOnsetAt <= audioTime) {
                 tracker = observeOnset(tracker, nextOnsetAt);
-                onsets.push({ audioTime: nextOnsetAt, strength: 0.8 });
+                onsets.push({ audioTime: nextOnsetAt, strength: 0.8, lowExcitation: 0.75 });
                 nextOnsetAt += beatPeriod / 2;
             }
 

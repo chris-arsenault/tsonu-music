@@ -6,6 +6,7 @@
  * picture moves, and all of them are in the way of changing a constant and reloading.
  */
 
+import { createConductor } from '../src/visualizer/core/conductor';
 import { startKernel, type KernelHandle, type KernelReadout } from '../src/visualizer/host/kernel-loop';
 import { createDiagnosticsControls, type DiagnosticsControls } from '../src/visualizer/core/diagnostics';
 import { collectFaults } from '../src/visualizer/core/fallback';
@@ -59,7 +60,10 @@ let artwork = false;
 let reducedMotion = false;
 let controls: DiagnosticsControls = createDiagnosticsControls();
 let latestReadout: KernelReadout | undefined;
-let editorOpen = true;
+let editorOpen = false;
+let studioEditorOpen = true;
+let performing = true;
+let studioControls = controls;
 let lastEditorRender = 0;
 
 const EDITOR_READOUT_INTERVAL_MS = 50;
@@ -69,6 +73,74 @@ for (const track of TRACKS) {
     option.value = track.id;
     option.textContent = track.id;
     trackSelect.append(option);
+}
+
+// A fresh Lab opens as a listening surface. Local music is optional.
+if (TRACKS.some(track => track.id === 'parallax')) trackSelect.value = 'parallax';
+composition.value = 'orrery';
+const performanceButton = document.querySelector<HTMLButtonElement>('#performance')!;
+const studioButton = document.querySelector<HTMLButtonElement>('#studio')!;
+
+function switchMode(next: boolean) {
+    if (performing === next || handle?.authoredScene()) return;
+    if (next) {
+        studioEditorOpen = editorOpen;
+        studioControls = controls;
+    }
+    performing = next;
+    document.body.dataset.mode = next ? 'performance' : 'studio';
+    performanceButton.setAttribute('aria-pressed', String(next));
+    studioButton.setAttribute('aria-pressed', String(!next));
+    setEditorOpen(false);
+    applyControls(next ? createDiagnosticsControls() : studioControls);
+    handle?.setConductor(next ? createConductor() : undefined);
+    if (!next) setEditorOpen(studioEditorOpen);
+}
+performanceButton.onclick = () => switchMode(true);
+studioButton.onclick = () => switchMode(false);
+
+const now = document.querySelector('#now')!;
+const passage = document.querySelector('#passage')!;
+const cue = document.querySelector('#cue')!;
+const waiting = document.querySelector('#waiting')!;
+const warning = document.querySelector('#live-warning')!;
+
+function meters(id: string, labels: string[]) {
+    const group = document.querySelector(id)!;
+    return labels.map(label => {
+        const meter = document.createElement('div');
+        meter.className = 'meter';
+        const name = document.createElement('span');
+        name.textContent = label;
+        const bar = document.createElement('i');
+        meter.append(name, bar);
+        group.append(meter);
+        return (value: number) => bar.style.setProperty('--v', Math.min(100, value * 100) + '%');
+    });
+}
+const [harmony, texture, rhythm] = meters('#shift', ['Harmony', 'Texture', 'Rhythm']);
+const [shape, depth, dye] = meters('#cycles', ['Shape', 'Depth', 'Color']);
+
+function showPerformance({ direction, scene, renderFailure, render, contextState, flatlined }: KernelReadout) {
+    warning.textContent = renderFailure ?? render?.problems[0]
+        ?? (flatlined || contextState === 'failed' ? 'Audio analysis unavailable' : '');
+    if (!direction || !scene) return;
+    const { cycles, shift, last, pending } = direction;
+    const title = COMPOSITIONS.find(item => item.id === scene.themeId)?.title ?? scene.themeId;
+    now.textContent = title;
+    passage.textContent = scene.passage === 'answer' ? 'Second passage' : 'Opening';
+    const description = last
+        ? [Math.floor(last.time / 60), String(Math.floor(last.time % 60)).padStart(2, '0')].join(':')
+            + ' · ' + last.reason + ' · ' + (last.kind === 'answer' ? 'Second passage' : 'Blend into ' + title)
+        : 'Listening for a sustained change';
+    if (cue.textContent !== description) cue.textContent = description;
+    waiting.textContent = reducedMotion ? 'Reduced motion' : pending ? pending + ' · waiting for an accent' : '';
+    harmony(shift.harmony);
+    texture(shift.texture);
+    rhythm(shift.rhythm);
+    shape(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.shape));
+    depth(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.depth));
+    dye(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.dye));
 }
 
 /**
@@ -88,6 +160,7 @@ function restart(): void {
     const track = TRACKS.find((entry) => entry.id === trackSelect.value) ?? TRACKS[0];
     if (!track) {
         problemList.innerHTML = '<li class="warn">No audio in devlab/audio.</li>';
+        warning.textContent = 'No audio in devlab/audio.';
         return;
     }
 
@@ -98,6 +171,7 @@ function restart(): void {
     handle = startKernel({
         element: player,
         canvas,
+        initialComposition: composition.value || undefined,
         trackId: track.id,
         trackDurationSeconds: player.duration || 0,
         prefersReducedMotion: reducedMotion,
@@ -108,8 +182,8 @@ function restart(): void {
     });
 
     if (held) handle.setAuthoredScene(held);
-    else if (composition.value) handle.newScene(composition.value);
     handle.setControls(controls);
+    if (performing) handle.setConductor(createConductor());
 }
 
 function applyControls(next: DiagnosticsControls): void {
@@ -209,8 +283,14 @@ function render(readout: KernelReadout): void {
     (window as unknown as Record<string, unknown>).__readout = readout;
     latestReadout = readout;
 
+    if (performing) {
+        showPerformance(readout);
+        return;
+    }
     const scene = readout.scene;
     const held = !!scene?.authored;
+    performanceButton.disabled = held;
+    performanceButton.title = held ? 'Release the captured scene in the editor first' : '';
     composition.disabled = newScene.disabled = held || !scene;
     answer.disabled = scene?.passage !== 'opening';
     if (scene) composition.value = held ? 'custom' : scene.themeId;

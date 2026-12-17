@@ -300,6 +300,7 @@ export const CROSSFADE_SECONDS = 1.1;
 export function crossfadesBetween(
     departing: readonly VisualLayer[],
     arriving: readonly VisualLayer[],
+    durationSeconds = CROSSFADE_SECONDS,
 ): Crossfade[] {
     const crossfades: Crossfade[] = [];
     const count = Math.max(departing.length, arriving.length);
@@ -331,7 +332,7 @@ export function crossfadesBetween(
             fromLayerId: from?.id ?? '',
             toLayerId: to?.id ?? '',
             progress: 0,
-            durationSeconds: CROSSFADE_SECONDS,
+            durationSeconds,
         });
     }
 

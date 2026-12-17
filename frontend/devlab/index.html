@@ -115,9 +115,31 @@
             }
 
             .warn { color: #d99; }
+
+            [data-mode="performance"] .studio, [data-mode="studio"] #concert { display: none; }
+            #modes { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+            #modes button { padding: 8px; }
+            #modes button[aria-pressed="true"] { background: #b7edcb; color: #101512; border-color: #b7edcb; }
+            #concert { display: grid; gap: 20px; }
+            #concert h2 { color: #a2a2b3; }
+            #now { font: 32px/1.12 Georgia, serif; color: #f4f4ef; margin: 0 0 6px; }
+            #passage { color: #b7edcb; }
+            #cue { min-height: 3em; color: #efefed; }
+            #waiting { color: #aaaabb; min-height: 1.5em; font-size: 12px; }
+            #concert .meter { grid-template-columns: 86px 1fr; padding-block: 2px; }
+            #concert .meter span { color: #cbcbdb; }
+            #concert .meter i { height: 5px; }
+            #cycles .meter i::after { background: #c3b5fa; }
+            #track { margin-bottom: 8px; }
+            @media (max-width: 760px) {
+                body[data-mode="performance"] { grid-template-columns: 1fr; grid-template-rows: 52% 1fr; }
+                [data-mode="performance"] #lab-panel { grid-column: 1; grid-row: 2; padding: 10px; gap: 10px; }
+                [data-mode="performance"] h1 { display: none; }
+                #concert { gap: 12px; }
+            }
         </style>
     </head>
-    <body>
+    <body data-mode="performance">
         <main>
             <canvas id="stage"></canvas>
             <button id="start" type="button">Start</button>
@@ -125,11 +147,38 @@
 
         <aside id="lab-panel">
             <h1>Visualizer lab</h1>
+            <div id="modes" role="group" aria-label="Lab mode">
+                <button id="performance" aria-pressed="true">Performance</button>
+                <button id="studio" aria-pressed="false">Studio</button>
+            </div>
 
             <section>
                 <h2>Audio</h2>
-                <select id="track"></select>
+                <select id="track" aria-label="Audio track"></select>
                 <audio id="player" controls loop></audio>
+            </section>
+            <section id="concert">
+                <div>
+                    <h2>Composition</h2>
+                    <p id="now">Orrery</p>
+                    <span id="passage">Opening</span>
+                </div>
+                <div>
+                    <h2>Last cue</h2>
+                    <div id="cue" role="status">Ready to listen</div>
+                    <div id="waiting"></div>
+                </div>
+                <div>
+                    <h2>Musical change</h2>
+                    <div id="shift" class="meters"></div>
+                </div>
+                <div>
+                    <h2>Slow cycles</h2>
+                    <div id="cycles" class="meters"></div>
+                </div>
+                <div id="live-warning" class="warn"></div>
+            </section>
+            <section class="studio">
                 <label for="composition">Composition</label>
                 <select id="composition"></select>
                 <div class="row" style="margin-top: 6px">
@@ -142,32 +191,32 @@
                 </div>
             </section>
 
-            <section id="variation" hidden>
+            <section class="studio" id="variation" hidden>
                 <h2>Variation</h2>
                 <div></div>
             </section>
 
-            <section>
+            <section class="studio">
                 <h2>Inspect</h2>
                 <select id="inspect"><option value="">composed output</option></select>
             </section>
 
-            <section>
+            <section class="studio">
                 <h2>Composite</h2>
                 <dl id="composite"></dl>
             </section>
 
-            <section>
+            <section class="studio">
                 <h2>Features</h2>
                 <div class="meters" id="meters"></div>
             </section>
 
-            <section>
+            <section class="studio">
                 <h2>Scene</h2>
                 <ul id="plugins"></ul>
             </section>
 
-            <section>
+            <section class="studio">
                 <h2>Problems</h2>
                 <ul id="problems"></ul>
             </section>

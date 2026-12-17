@@ -12,6 +12,7 @@ import {
     type KernelHandle,
     type KernelReadout,
 } from '../host/kernel-loop';
+import { createConductor } from '../core/conductor';
 import type { DiagnosticsControls } from '../core/diagnostics';
 
 export interface KernelSubject {
@@ -95,6 +96,7 @@ export function useKernelReadout(subject: KernelSubject, active: boolean): Kerne
                 : undefined,
             onReadout: setReadout,
         });
+        started.setConductor(createConductor());
         handleRef.current = started;
         setHandle(started);
 

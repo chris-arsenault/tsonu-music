@@ -32,6 +32,7 @@ import {
     recordActivation,
     type DiagnosticsControls,
 } from '../core/diagnostics';
+import type { Conductor, Direction } from '../core/conductor';
 import type { Variation } from '../core/variation';
 import { advanceProgramme, startProgramme, type Passage } from '../core/programme';
 import {
@@ -63,6 +64,7 @@ export interface KernelReadout {
     flatlined: boolean;
     /** Wall-clock milliseconds for the last frame, for the performance controller in M2. */
     frameTimeMs: number;
+    direction?: Direction;
     /** Absent when no canvas was supplied or the renderer could not start. */
     render?: {
         passesExecuted: number;
@@ -153,6 +155,7 @@ export interface KernelOptions {
     trackDurationSeconds: number;
     /** Omit to run analysis only, with no rendering. */
     canvas?: HTMLCanvasElement;
+    initialComposition?: string;
     /** Honoured as a low-energy profile rather than by slowing everything down. */
     prefersReducedMotion?: boolean;
     /** Reports HLS forward-buffer health. Omit when unavailable; frame time is then the only input. */
@@ -170,6 +173,7 @@ export interface KernelOptions {
 }
 
 export interface KernelHandle extends KernelControlHandle {
+    setConductor(next?: Conductor): void;
     /** Audition the next passage in the Lab while keeping the current performance. */
     playAnswer(): boolean;
     vary(axis: string, value: string): boolean;
@@ -217,6 +221,9 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
     let performance: PerformanceState = createPerformanceState();
     let programme = startProgramme(clock.generation);
+    let conductor: Conductor | undefined;
+    let direction: Direction | undefined;
+    let spectrum: ReturnType<AudioTap['openSpectrum']> | undefined;
     let controls: DiagnosticsControls = createDiagnosticsControls();
     let activationHistory: readonly string[] = [];
     let lastMutation = 'none';
@@ -238,6 +245,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
     if (options.canvas) {
         const result = createRenderer(options.canvas, {
+            compositionId: options.initialComposition,
             profile: currentProfile(),
         });
 
@@ -412,22 +420,41 @@ export function startKernel(options: KernelOptions): KernelHandle {
         if (renderer && !profile.suspended) {
             // A held document owns the graph through track and quality changes. The
             // adaptive ladder scales scheduled pieces without rewriting their wiring.
-            const step = advanceProgramme(programme, {
+            const input = {
                 generation: clock.generation, deltaSeconds, features: features.bus,
                 held: controls.freezeMutations || controls.authoring || !!renderer.authoredScene(),
                 reducedMotion: profile.reducedMotion, minimumSeconds: renderer.minimumSeconds(),
+            };
+            const sample = conductor?.sampleDue(deltaSeconds) && tap && !input.held && !profile.reducedMotion
+                ? (spectrum ??= tap.openSpectrum()).read() : undefined;
+            direction = conductor?.advance(programme, {
+                ...input, spectrum: sample, time: clock.playbackTime, duration: clock.duration,
+                reset: effects.includes('clear-analysis-history'),
             });
-            programme = step.state;
-            if (step.cue === 'answer' && renderer.playAnswer()) {
-                lastMutation = 'second passage';
-            }
-            if (step.cue === 'next' && renderer.newScene()) {
-                lastMutation = 'scene';
-                activationHistory = recordActivation(activationHistory, renderer.themeId());
+            const step = direction ?? advanceProgramme(programme, input);
+            if (step.cue === 'hold') {
+                programme = step.state;
+            } else if (step.cue === 'answer') {
+                const choices = conductor?.answerVariation(renderer.variation(), renderer.axes());
+                if (renderer.playAnswer(choices)) {
+                    programme = step.state;
+                    lastMutation = 'second passage';
+                }
+            } else {
+                const transition = direction?.last && conductor?.transitionFrom(
+                    renderer.themeId(), renderer.variation(), direction,
+                );
+                if (renderer.newScene(undefined, transition)) {
+                    programme = step.state;
+                    lastMutation = 'scene';
+                    activationHistory = recordActivation(activationHistory, renderer.themeId());
+                }
             }
 
             const renderStart = globalThis.performance.now();
             const stats = renderer.renderFrame({
+                morph: direction && !profile.reducedMotion && !input.held
+                    ? conductor?.morphology(renderer.themeId(), direction.cycles) : undefined,
                 clock,
                 features: features.bus,
                 deltaSeconds,
@@ -443,6 +470,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
         if (now - lastReadoutTime >= 1000 / (options.readoutHz ?? READOUT_HZ)) {
             lastReadoutTime = now;
             onReadout({
+                direction,
                 clock,
                 frozen,
                 bus: features.bus,
@@ -497,6 +525,14 @@ export function startKernel(options: KernelOptions): KernelHandle {
     frameHandle = requestAnimationFrame(frame);
 
     return {
+        setConductor(next) {
+            spectrum?.dispose();
+            spectrum = undefined;
+            conductor = next;
+            direction = undefined;
+            programme = { ...programme, elapsed: 0 };
+        },
+
         setControls(next) {
             controls = next;
         },
@@ -594,6 +630,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
             running = false;
             cancelAnimationFrame(frameHandle);
             unsubscribe();
+            spectrum?.dispose();
             renderer?.dispose();
             // The tap's media-element source is never detached; only the analysis branch is released.
             tap?.dispose();

@@ -1,7 +1,12 @@
+import type { ParameterBinding } from '../core/bindings';
 import { AUTHORED_SCENE_VERSION, edgeIdFor, type AuthoredScene, type AuthoredNode, type AuthoredEdge } from '../core/authored-scene';
 import { layoutNodes } from '../core/graph-layout';
 
 export type Node = Omit<AuthoredNode, 'position'>;
+
+export function value(parameter: string, feature: string, from: number, to: number, attack = 0, release = attack): ParameterBinding {
+    return { parameter, feature, outputRange: [from, to], attack, release, curve: 'linear' };
+}
 
 export function link(fromId: string, output: string, toId: string, input: string, feedback = false): AuthoredEdge {
     const from = { node: fromId, port: output };

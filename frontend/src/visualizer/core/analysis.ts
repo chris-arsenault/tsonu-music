@@ -314,6 +314,11 @@ export function detectOnset(
     state: OnsetDetectorState,
     flux: number,
     time: number,
+    {
+        floor = ONSET_THRESHOLD_FLOOR,
+        candidate = true,
+        minimumGap = ONSET_MINIMUM_GAP_SECONDS,
+    }: { floor?: number; candidate?: boolean; minimumGap?: number } = {},
 ): OnsetResult {
     const history = Float32Array.from(state.history);
     history[state.writeIndex] = flux;
@@ -335,10 +340,10 @@ export function detectOnset(
         sum += history[i];
     }
     const mean = sum / FLUX_HISTORY_SIZE;
-    const threshold = Math.max(ONSET_THRESHOLD_FLOOR, mean * ONSET_THRESHOLD_MULTIPLIER);
+    const threshold = Math.max(floor, mean * ONSET_THRESHOLD_MULTIPLIER);
 
-    const gapElapsed = time - state.lastOnsetTime >= ONSET_MINIMUM_GAP_SECONDS;
-    if (flux <= threshold || !gapElapsed) {
+    const gapElapsed = time - state.lastOnsetTime >= minimumGap;
+    if (!candidate || flux <= threshold || !gapElapsed) {
         return { state: nextState, onset: false, strength: 0 };
     }
 

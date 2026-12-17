@@ -24,6 +24,7 @@ import {
     type ImpactBus,
 } from '../core/impact';
 import { mergeUniforms, resolveParameters } from '../core/parameters';
+import type { Morph } from '../core/conductor';
 import { modulateParameters } from '../core/modulation';
 import {
     isSuppressedByQuality,
@@ -79,11 +80,13 @@ export interface ActiveInstance {
     instance: VisualPluginInstance;
     node: CompiledNode;
     parameters: Record<string, number>;
+    drawn?: Record<string, number>;
     /** Scene bindings from the scheduler's reactivity distribution, if any. */
     bindings?: readonly ParameterBinding[];
 }
 
 export interface RuntimeFrame {
+    morph?: Morph;
     clock: PlaybackClock;
     features: AudioFeatureBus;
     deltaSeconds: number;
@@ -419,6 +422,8 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                     active.seed,
                 );
 
+                frame.morph?.(active.instanceId, renderedParameters);
+                active.drawn = frame.morph ? renderedParameters : undefined;
                 active.instance.update({
                     clock: frame.clock,
                     clearTransients: frame.clearTransients,
@@ -460,7 +465,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
             for (const entry of retiring) {
                 const active = entry.active;
                 const bindings = active.bindings ?? active.node.definition.defaultBindings ?? [];
-                const renderedParameters = modulateParameters(
+                const renderedParameters = active.drawn ?? modulateParameters(
                     active.parameters,
                     bindings,
                     frame.clock.playbackTime,

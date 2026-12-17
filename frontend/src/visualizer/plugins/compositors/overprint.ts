@@ -72,15 +72,19 @@ void main(){
     float r=length(centre)/uRadius;
     float theta=atan(centre.y,centre.x);
     float angle=theta+t+.32*sin(r*3.+t)+.14*sin(theta*3.+t);
-    float count=clamp(floor(uPetals+.5),3.,18.);
-    float fold=cos(angle*count);
+    // Keep both angular frequencies integral so no seam crosses the paper.
+    float count=floor(uPetals);
+    float phase=fract(uPetals)*1.570796327;
+    vec2 harmonics=vec2(cos(phase),sin(phase));
+    vec2 frequencies=vec2(count,count+1.);
+    float fold=clamp(dot(harmonics,cos(angle*frequencies)),-1.,1.);
     float lobe=.5+.5*fold;
     float petal=pow(lobe,.42);
     float edge=.68+uSpread*petal+.078*(a-b)+.025*sin(3.*theta-t);
     float dist=r-edge;
     float line=abs(dist);
     float thread=abs(fract((edge-r)*13.+.31*sin(theta*3.+t))-.5);
-    float second=r-.44-.067*cos((angle-.31)*count)-.037*(a-b);
+    float second=r-.44-.067*dot(harmonics,cos((angle-.31)*frequencies))-.037*(a-b);
     float centreLine=abs(r-.24);
     if(dist<.084){
         pigment=key;
@@ -111,7 +115,7 @@ void main(){
         if(r<.142) pigment=key+cool*.13*oil.g;
         if(r<.084+.023*cos(11.*theta+6.*t)) pigment=paper;
         if(r<.047) pigment=key;
-        float beads=step(.81,cos(3.*count*theta+t*5.));
+        float beads=step(.81,dot(harmonics,cos(3.*frequencies*theta+t*5.)));
         if(centreLine<.014&&beads>.5) pigment=key;
         // The flower opens an eye. Taper the lids to a point at either end,
         // retaining the flower underneath until the lids have parted.

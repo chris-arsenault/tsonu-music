@@ -5,6 +5,17 @@ import { createDiagnosticsControls } from '../src/visualizer/core/diagnostics';
 import { resourceIdFor } from '../src/visualizer/core/graph';
 import { featuresAt } from './measure';
 
+/** Fraction of pixels changing by at least 10% of the channel range in one frame. */
+function changedArea(before: Uint8Array, after: Uint8Array): number {
+    let changed = 0;
+    for (let i = 0; i < before.length; i += 4) {
+        if (Math.abs(before[i] - after[i]) > 25
+            || Math.abs(before[i + 1] - after[i + 1]) > 25
+            || Math.abs(before[i + 2] - after[i + 2]) > 25) changed++;
+    }
+    return changed / (before.length / 4);
+}
+
 /** Exercise scheduled playback including the asset, quality and editor boundaries.
  * The PNGs are for visual review. Pixel equality is only a check on pause. */
 export async function inspectCompositions(width: number, height: number, prefix: string) {
@@ -21,14 +32,14 @@ export async function inspectCompositions(width: number, height: number, prefix:
         const gl = canvas.getContext('webgl2')!;
         const pixels = new Uint8Array(canvas.width * canvas.height * 4);
         let time = 0;
-        function draw(delta: number, level = 0, inspectResource?: string) {
+        function draw(delta: number, level = 0, inspectResource?: string, signal = featuresAt(time + delta)) {
             time += delta;
             const stats = renderer.renderFrame({
                 clock: {
                     trackId: 'test', playbackTime: time, duration: 60,
                     state: delta ? 'playing' : 'paused', generation: 1,
                 },
-                features: featuresAt(time), deltaSeconds: delta, profile: profileFor(level),
+                features: signal, deltaSeconds: delta, profile: profileFor(level),
                 controls: { ...createDiagnosticsControls(), inspectResource },
                 clearTransients: false,
             });
@@ -81,6 +92,25 @@ export async function inspectCompositions(width: number, height: number, prefix:
             if (read().some((value, index) => value !== reference[index])) {
                 throw new Error(`${id} changed while paused`);
             }
+            // Same levels, spectrum and time step on either side. Only the
+            // audible onset changes. Compare with the scene's own ongoing motion.
+            const interval = 1 / 32;
+            const steady = featuresAt(time);
+            const hit = {
+                feature: 'onset', strength: 0.85, metadata: { lowExcitation: 1 },
+                playbackTime: time + interval * 3, audioTime: time + interval * 3,
+            };
+            const attack = { ...steady, events: { ...steady.events, onset: [hit] } };
+            draw(interval, 0, undefined, steady);
+            const previous = read();
+            draw(interval, 0, undefined, steady);
+            const quiet = read();
+            draw(interval, 0, undefined, attack);
+            const motion = { between: changedArea(previous, quiet), attack: changedArea(quiet, read()) };
+            if (motion.attack <= motion.between) {
+                throw new Error(`${id} lost the attack against its own motion: ${JSON.stringify(motion)}`);
+            }
+
             const floor = draw(0.1, 8);
             read();
             const low = canvas.toDataURL();
@@ -153,7 +183,7 @@ export async function inspectCompositions(width: number, height: number, prefix:
             if (!renderer.clearAuthoredScene() || renderer.themeId() === id) {
                 throw new Error(`${id} did not advance on release`);
             }
-            reports.push({ id, entropy: score.entropy, suppressedAtFloor: floor.suppressedPlugins, full, low, answer });
+            reports.push({ id, motion, entropy: score.entropy, suppressedAtFloor: floor.suppressedPlugins, full, low, answer });
         } finally {
             renderer.dispose();
             canvas.remove();
