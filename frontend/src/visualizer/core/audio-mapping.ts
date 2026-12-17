@@ -18,6 +18,7 @@
  * the binding the draw produced.
  */
 
+import { GESTURES } from './gestures';
 import { bindingMode, type ParameterBinding } from './bindings';
 import type { GraphNode } from './graph';
 import type { Rng } from './random';
@@ -36,6 +37,7 @@ export const BINDABLE_FEATURES: readonly string[] = [
     ...new Set([
         ...Object.values(SIGNAL_SHAPES).flat(),
         ...DELIBERATE_ONLY_FEATURES,
+        ...GESTURES,
     ]),
 ].sort();
 

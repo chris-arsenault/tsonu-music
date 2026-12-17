@@ -40,7 +40,9 @@ import type { DiagnosticsControls } from '../core/diagnostics';
 import { graphCycles } from '../core/loop-gain';
 import { planTargets } from '../core/render-plan';
 import { freshSceneEntropy, instanceSeed } from '../core/random';
-import { selectComposition } from '../core/programme';
+import { selectComposition, type Passage } from '../core/programme';
+import { arrange, type Variation } from '../core/variation';
+import { advanceGestures, gestureValues, restingGesture } from '../core/gestures';
 import { COMPOSITIONS } from '../plugins/compositions';
 import {
     resolveAuthoredScene,
@@ -110,6 +112,8 @@ export interface Renderer {
     newScene(compositionId?: string): boolean;
     minimumSeconds(): number;
     playAnswer(): boolean;
+    variation(): Variation;
+    vary(axis: string, value: string, passage: Passage): boolean;
     /** Replaces the resolvable asset set. Takes effect on the next rebuild. */
     setAssets(ids: readonly string[]): void;
     /** Uploads a loaded asset image so the graph can bind it. */
@@ -187,7 +191,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     let assetIds: readonly string[] = options.assets ?? [];
     const entropy = options.entropy ?? freshSceneEntropy();
     let selection = selectComposition(COMPOSITIONS, entropy, undefined, options.compositionId);
-    let document = selection.composition.score(entropy);
+    let gestures = restingGesture;
+    let variation = arrange(selection.composition.axes ?? {}, entropy);
+    let document = selection.composition.score(entropy, 'opening', variation);
     const initial = resolveAuthoredScene(document, registry, { requireSceneState: true });
     if (!initial.ok) {
         device.dispose();
@@ -379,7 +385,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     function play(compositionId?: string): boolean {
         const token = freshSceneEntropy();
         const next = selectComposition(COMPOSITIONS, token, selection, compositionId);
-        if (!applyDocument(next.composition.score(token), false)) return false;
+        const choices = arrange(next.composition.axes ?? {}, token);
+        if (!applyDocument(next.composition.score(token, 'opening', choices), false)) return false;
+        variation = choices;
         selection = next;
         return true;
     }
@@ -437,10 +445,14 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
                 // The compositor's parameters advance exactly as a plugin instance's do: bindings
                 // resolved against the live bus, then the same role-aware slow modulation.
+                if (frame.clearTransients) gestures = restingGesture;
+                gestures = advanceGestures(gestures, frame.features.continuous,
+                    frame.profile.reducedMotion ? 0 : frame.deltaSeconds);
+                const features = { ...frame.features, gestures: gestureValues(gestures) };
                 gradeParameters = resolveParameters(
                     gradeParameters,
                     gradeBindings,
-                    frame.features,
+                    features,
                     frame.deltaSeconds,
                 );
                 const grade = modulateParameters(
@@ -453,7 +465,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
                 const stats = runtime.renderFrame({
                     clock: frame.clock,
-                    features: frame.features,
+                    features,
                     deltaSeconds: frame.deltaSeconds,
                     qualityScale: frame.profile.renderScale,
                     renderWidth: canvas.width,
@@ -578,10 +590,23 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 return selection.composition.minimumSeconds;
             },
 
+            variation() {
+                return variation;
+            },
+
+            vary(axis, value, passage) {
+                const piece = selection.composition;
+                if (held || !piece.axes?.[axis]?.includes(value)) return false;
+                const choices = { ...variation, [axis]: value };
+                if (!applyDocument(piece.score(scene.entropy, passage, choices), false)) return false;
+                variation = choices;
+                return true;
+            },
+
             playAnswer() {
                 // Same entropy, same node identities. Integrators, particles, terrain
                 // and history continue from the frame the accent landed on.
-                return !held && applyDocument(selection.composition.score(scene.entropy, 'answer'), false);
+                return !held && applyDocument(selection.composition.score(scene.entropy, 'answer', variation), false);
             },
 
             layerCount() {

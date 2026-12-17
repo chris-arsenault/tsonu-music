@@ -32,6 +32,7 @@ import {
     recordActivation,
     type DiagnosticsControls,
 } from '../core/diagnostics';
+import type { Variation } from '../core/variation';
 import { advanceProgramme, startProgramme, type Passage } from '../core/programme';
 import {
     advancePerformance,
@@ -83,6 +84,7 @@ export interface KernelReadout {
     scene?: {
         themeId: string;
         passage?: Passage;
+        variation?: Variation;
         pluginIds: string[];
         instanceIds: string[];
         resourceIds: string[];
@@ -170,6 +172,7 @@ export interface KernelOptions {
 export interface KernelHandle extends KernelControlHandle {
     /** Audition the next passage in the Lab while keeping the current performance. */
     playAnswer(): boolean;
+    vary(axis: string, value: string): boolean;
     setTrack(trackId: string | null, durationSeconds: number): void;
     /** Uploads a new track's artwork. A no-op when the source has not changed. */
     setArtwork(src: string | undefined): void;
@@ -460,6 +463,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
                     ? {
                         themeId: renderer.themeId(),
                         passage: renderer.authoredScene() ? undefined : programme.passage,
+                        variation: renderer.authoredScene() ? undefined : renderer.variation(),
                         pluginIds: renderer.activePluginIds(),
                         instanceIds: renderer.activeInstanceIds(),
                         resourceIds: renderer.resourceIds(),
@@ -495,6 +499,12 @@ export function startKernel(options: KernelOptions): KernelHandle {
     return {
         setControls(next) {
             controls = next;
+        },
+
+        vary(axis, value) {
+            if (!renderer?.vary(axis, value, programme.passage)) return false;
+            lastMutation = axis + ' → ' + value;
+            return true;
         },
 
         playAnswer() {

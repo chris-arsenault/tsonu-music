@@ -84,6 +84,14 @@
             button[aria-pressed='true'] { background: #2a2a38; border-color: #5a5a72; }
             button:disabled, select:disabled { color: #8a8a99; cursor: default; }
             select { width: 100%; cursor: default; }
+            #variation label {
+                display: grid;
+                grid-template-columns: 7em 1fr;
+                align-items: center;
+                margin-top: 4px;
+                text-transform: capitalize;
+            }
+            #variation select { min-width: 0; }
 
             audio { width: 100%; }
 
@@ -132,6 +140,11 @@
                     <button id="reduced" aria-pressed="false">Reduced motion</button>
                     <button id="editor-toggle" aria-pressed="true">Editor</button>
                 </div>
+            </section>
+
+            <section id="variation" hidden>
+                <h2>Variation</h2>
+                <div></div>
             </section>
 
             <section>

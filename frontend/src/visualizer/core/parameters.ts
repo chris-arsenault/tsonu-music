@@ -16,6 +16,7 @@ import {
     integrateBinding,
     type ParameterBinding,
 } from './bindings';
+import { isGesture } from './gestures';
 import type { AudioFeatureBus } from './features';
 import type { UniformValue } from './passes';
 
@@ -62,6 +63,7 @@ export function mergeUniforms(
 
 /** Continuous feature by name, or undefined when a binding names something the bus does not carry. */
 export function readFeature(features: AudioFeatureBus, name: string): number | undefined {
+    if (isGesture(name)) return features.gestures?.[name];
     const continuous = features.continuous as unknown as Record<string, number>;
     const value = continuous[name];
 

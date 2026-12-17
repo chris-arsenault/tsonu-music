@@ -28,7 +28,7 @@ Each play gets fresh instance seeds. The scheduler covers the catalogue before r
 | Tidelands | A spectrogram travels from the horizon toward the viewer. Strikes ripple through a crescent above the ridges. | Low mids move the disc toward eclipse. Attacks pick out the corona. | 38 s |
 | Vesper | Bass sets the forward speed through a vaulted hall. The stained glass and its reflection respond to the same impulse. | The arches recede as the window grows toward the viewer. Bass disturbs the water. | 40 s |
 | Verdigris | One flow field shapes the marbling, a gold tree from the mask library and the returning image. | Midrange tears the gold along the current and bass reverses the travelling glint. | 36 s |
-| Moth | Light runs along veins cut from a tree mask. A bass-driven field bends the scales and the inkblot silhouette together. | The veins spread beyond the wings as the pigment shifts from violet to blue-green. | 36 s |
+| Moth | Rings shine through a tracery mask. A bass-driven field bends the scales and inkblot together. | The veins spread beyond the wings as the pigment shifts into a neighbouring hue. | 36 s |
 
 At half the time in the table, the next onset of strength 0.42 or higher cues the second passage.
 After four seconds without that accent, the passage starts anyway. At the full time, the next such
@@ -47,6 +47,10 @@ meters, and the playback, performance and GPU readouts. Only `frontend/devlab/au
 the Lab itself is checked in.
 
 Use **Composition** to audition a specific piece or **New scene** to move through the catalogue.
+For pieces with authored choices, **Variation** changes one axis in the current passage. Try
+Moth with the same current and silk, then switch the fold from horizontal to four-way.
+**Freeze** holds the passage while comparing options. Capturing the result gives the editor
+the resolved graph with those choices baked in.
 **Second passage** cues the change immediately, keeping the current seeds and accumulated motion.
 **Freeze** holds the schedule while audio and simulation continue. **Capture scene** puts the
 current passage under editor control and makes its inherited bindings, seeds, grade and feedback
@@ -211,6 +215,21 @@ for comparative work in the harness.
 the opening's entropy. Nodes with the same id, plugin, seed and resources keep their state,
 including integrated camera position, particle populations and smoothed parameters. Replacing
 the transport in Filament leaves the ribbon simulation and the history texture in place.
+
+### Variations
+
+Declare a piece's discrete choices as `axes` and pass the same table to `arrange` in the score.
+Each key has an independent draw for a given entropy. Use an option to control whatever must
+change together. In Moth, silk chooses a dye trajectory and the way its edges catch light.
+Wings, veins, scales, current, fold and silk each have three choices, giving 729 combinations.
+The composition tests resolve both passages of every combination.
+
+Use `unfold` for a long musical gesture. Moth increases the lattice frequency while reducing
+its displacement, then reverses the motion. `leftPulse` and `rightPulse` run at slightly different
+rates. Bass drives their shared speed, while stereo levels and high mids change their separation.
+`confluence` peaks when they coincide. These four controls are available in the binding editor.
+They advance once per playback step, hold under reduced motion, reset on a seek and bypass
+independent parameter drift. The audio signal stays untouched.
 
 The renderer sends typed event streams, geometry and particle data between CPU stages in
 graph order. The GPU receives geometry through ordinary passes. Filament uploads one sampled

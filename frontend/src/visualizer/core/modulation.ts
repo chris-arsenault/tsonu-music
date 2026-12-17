@@ -8,6 +8,7 @@
  * and seek semantics remain intact.
  */
 
+import { isGesture } from './gestures';
 import { bindingMode, clamp01, type ParameterBinding } from './bindings';
 
 const TAU = Math.PI * 2;
@@ -92,7 +93,8 @@ export function modulateParameters(
         // output range, which is a velocity rather than a position — clamping it there would stop
         // the integration dead. An impulse is a shaped envelope whose whole value is its shape.
         // Both are left alone; this exists for parameters that would otherwise sit still.
-        if (bindingMode(binding) !== 'value') {
+        // A coordinated gesture must keep its phase and proportions across nodes.
+        if (isGesture(binding.feature) || bindingMode(binding) !== 'value') {
             continue;
         }
 

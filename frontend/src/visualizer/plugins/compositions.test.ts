@@ -52,6 +52,25 @@ describe.each(COMPOSITIONS)('$title', piece => {
         }
     });
 
+    test('each authored choice changes the graph and every combination resolves in both passages', () => {
+        if (!piece.axes) return;
+        let choices: Record<string, string>[] = [{}];
+        for (const [axis, options] of Object.entries(piece.axes)) {
+            const variants = options.map(value => serializeScene(piece.score('axis', 'opening', { [axis]: value })));
+            expect(new Set(variants).size, axis).toBe(options.length);
+            choices = choices.flatMap(pins => options.map(value => ({ ...pins, [axis]: value })));
+        }
+        for (const pins of choices) {
+            for (const passage of ['opening', 'answer'] as const) {
+                const graph = piece.score('axis', passage, pins);
+                const result = resolveAuthoredScene(graph, registry, { requireSceneState: true });
+                if (!result.ok || result.warnings.length) {
+                    throw new Error(JSON.stringify({ pins, passage, problems: result.ok ? result.warnings : result.problems }));
+                }
+            }
+        }
+    });
+
     test('retains a visible path through every active quality level', () => {
         const result = resolveAuthoredScene(piece.score('floor'), registry, { requireSceneState: true });
         if (!result.ok) throw new Error(JSON.stringify(result.problems));

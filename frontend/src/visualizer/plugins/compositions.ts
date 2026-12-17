@@ -2,6 +2,7 @@ import { AUTHORED_SCENE_VERSION, edgeIdFor, type AuthoredScene, type AuthoredNod
 import { layoutNodes } from '../core/graph-layout';
 import type { Composition, Passage } from '../core/programme';
 import { assetResourceId } from '../core/wiring';
+import { arrange, type Variation } from '../core/variation';
 import { createRng } from '../core/random';
 
 type Node = Omit<AuthoredNode, 'position'>;
@@ -218,22 +219,40 @@ export function verdigris(entropy: string, passage: Passage = 'opening'): Author
     return score;
 }
 
+const mothAxes = {
+    wings: ['inkblot-symmetric', 'inkblot-tall', 'inkblot-scattered'],
+    veins: ['branch-network', 'root-network', 'elvish-interlace'],
+    scales: ['cellular', 'value-noise', 'stripes'],
+    current: ['lattice', 'spiral', 'domain-warp'],
+    fold: ['horizontal', 'four-way', 'kaleidoscope'],
+    silk: ['ultraviolet', 'blue-morpho', 'citron'],
+} as const;
+
+const silk = {
+    ultraviolet: { hue: 0.235, edge: 'sobel' },
+    'blue-morpho': { hue: 0.41, edge: 'gradient-colour' },
+    citron: { hue: 0.725, edge: 'luminous' },
+};
+
 /** An arrangement of existing catalogue plugins. The order of the two masks matters:
  * cut rings into veins first, then cut the whole illuminated surface into wings. */
-export function moth(entropy: string, passage: Passage = 'opening'): AuthoredScene {
+export function moth(entropy: string, passage: Passage = 'opening', pins?: Variation): AuthoredScene {
+    const choices = arrange(mothAxes, entropy, pins);
+    const { hue, edge } = silk[choices.silk];
+    const striped = choices.scales === 'stripes';
     const opening = passage === 'opening';
     const score = composition(entropy, [
         {
-            id: 'breath', pluginId: 'ProceduralVectorField:lattice',
+            id: 'breath', pluginId: `ProceduralVectorField:${choices.current}`,
             parameters: { strength: 0.5, scale: 1.27 },
             bindings: [
                 { parameter: 'strength', feature: 'bass', outputRange: [0.26, 0.8], attack: 0.22, release: 0.49, curve: 'linear' },
-                { parameter: 'scale', feature: 'mid', outputRange: [1.12, 1.56], attack: 0.55, release: 0.88, curve: 'linear' },
+                { parameter: 'scale', feature: 'unfold', outputRange: [1.06, 1.51], attack: 0, release: 0, curve: 'linear' },
             ],
         },
         {
-            id: 'scales', pluginId: 'ProceduralTextureSource:cellular',
-            parameters: { scale: 6.3, contrast: 0.61 }, bindings: [],
+            id: 'scales', pluginId: `ProceduralTextureSource:${choices.scales}`,
+            parameters: { scale: striped ? 4.75 : 6.3, contrast: striped ? 0.69 : 0.61 }, bindings: [],
         },
         {
             id: 'waves', pluginId: 'ProceduralTextureSource:rings',
@@ -254,22 +273,35 @@ export function moth(entropy: string, passage: Passage = 'opening'): AuthoredSce
             id: 'reveal', pluginId: 'LayerMixer:add',
             parameters: { sourceWeight: 0.87, overlayWeight: 0.062 },
             bindings: opening ? [] : [
-                { parameter: 'sourceWeight', feature: 'lowMid', outputRange: [0.43, 0.12], attack: 1.3, release: 1.3, curve: 'linear' },
-                { parameter: 'overlayWeight', feature: 'lowMid', outputRange: [0.74, 1.04], attack: 1.3, release: 1.3, curve: 'linear' },
+                { parameter: 'sourceWeight', feature: 'lowMid', outputRange: [0.59, 0.32], attack: 1.3, release: 1.3, curve: 'linear' },
+                { parameter: 'overlayWeight', feature: 'lowMid', outputRange: [0.56, 0.79], attack: 1.3, release: 1.3, curve: 'linear' },
             ],
         },
-        { id: 'fold', pluginId: 'DomainWarpTransform:vector', parameters: { amount: 0.75 }, bindings: [] },
-        { id: 'mirror', pluginId: 'SymmetryTransform:horizontal', bindings: [] },
+        {
+            id: 'fold', pluginId: 'DomainWarpTransform:vector',
+            bindings: [{
+                parameter: 'amount', feature: 'unfold', outputRange: [0.93, 0.46],
+                attack: 0, release: 0, curve: 'linear',
+            }],
+        },
+        {
+            id: 'mirror', pluginId: `SymmetryTransform:${choices.fold}`, parameters: { sectors: 6 },
+            bindings: choices.fold === 'kaleidoscope' ? [{
+                parameter: 'spin', mode: 'rate', feature: 'mid', outputRange: [0.04, 0.17],
+                attack: 0, release: 0, curve: 'linear',
+            }] : [],
+        },
         {
             id: 'pigment', pluginId: 'ProceduralPalette', seed: 0.18,
-            parameters: { hue: 0.24, depth: 1, spread: -0.39 },
+            parameters: { hue, depth: 1, spread: -0.39 },
             bindings: [{
-                parameter: 'hue', feature: 'mid', outputRange: opening ? [0.19, 0.3] : [0.33, 0.41],
-                attack: 1.1, release: 1.72, curve: 'linear',
+                parameter: 'hue', feature: 'unfold',
+                outputRange: opening ? [hue - 0.039, hue + 0.056] : [hue + 0.155, hue + 0.075],
+                attack: 0.54, release: 0.54, curve: 'linear',
             }],
         },
         { id: 'dye', pluginId: 'PaletteMapper', parameters: { strength: 0.985 }, bindings: [] },
-        { id: 'outline', pluginId: 'EdgeContourTransform:sobel', parameters: { strength: 0.24 }, bindings: [] },
+        { id: 'outline', pluginId: `EdgeContourTransform:${edge}`, parameters: { strength: 0.24 }, bindings: [] },
         {
             id: 'relief', pluginId: 'LayerMixer:add',
             parameters: { sourceWeight: 0.79, overlayWeight: 0.27 },
@@ -301,8 +333,8 @@ export function moth(entropy: string, passage: Passage = 'opening'): AuthoredSce
         ...trails('relief'),
     ], 0.5);
     score.assetBindings.push(
-        { node: 'wings', port: 'mask', resource: assetResourceId('mask:inkblot-symmetric') },
-        { node: 'veins', port: 'mask', resource: assetResourceId('mask:branch-network') },
+        { node: 'wings', port: 'mask', resource: assetResourceId(`mask:${choices.wings}`) },
+        { node: 'veins', port: 'mask', resource: assetResourceId(`mask:${choices.veins}`) },
     );
     return score;
 }
@@ -312,5 +344,5 @@ export const COMPOSITIONS: readonly Composition[] = [
     { id: 'tidelands', title: 'Tidelands', minimumSeconds: 38, score: tidelands },
     { id: 'vesper', title: 'Vesper', minimumSeconds: 40, score: vesper },
     { id: 'verdigris', title: 'Verdigris', minimumSeconds: 36, score: verdigris },
-    { id: 'moth', title: 'Moth', minimumSeconds: 36, score: moth },
+    { id: 'moth', title: 'Moth', minimumSeconds: 36, score: moth, axes: mothAxes },
 ];

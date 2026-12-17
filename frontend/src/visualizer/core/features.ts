@@ -20,6 +20,7 @@ import {
     PINK_BAND_WEIGHTS,
     SPECTRAL_BANDS,
 } from './analysis';
+import type { GestureValues } from './gestures';
 import { clamp01 } from './bindings';
 import { type ClockEffect, type PlaybackClock } from './clock';
 import { createDistributionFollower, followDistribution, type DistributionFollower } from './distribution';
@@ -95,6 +96,7 @@ export interface ContinuousFeatures {
 }
 
 export interface AudioFeatureBus {
+    gestures?: GestureValues;
     continuous: ContinuousFeatures;
     events: {
         onset: TimedFeatureEvent[];

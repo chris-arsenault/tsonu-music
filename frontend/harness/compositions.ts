@@ -9,7 +9,7 @@ import { featuresAt } from './measure';
  * The PNGs are for visual review. Pixel equality is only a check on pause. */
 export async function inspectCompositions(width: number, height: number, prefix: string) {
     const reports = [];
-    for (const { id } of COMPOSITIONS) {
+    for (const { id, axes } of COMPOSITIONS) {
         const canvas = document.createElement('canvas');
         canvas.style.cssText = `position:fixed;inset:0;width:${width}px;height:${height}px`;
         document.body.appendChild(canvas);
@@ -49,6 +49,18 @@ export async function inspectCompositions(width: number, height: number, prefix:
         }
 
         try {
+            const [axis, options] = Object.entries(axes ?? {})[0] ?? [];
+            if (axis) {
+                const initial = renderer.variation();
+                const value = options.find(option => option !== initial[axis])!;
+                if (!renderer.vary(axis, value, 'opening')
+                    || renderer.variation()[axis] !== value
+                    || renderer.vary(axis, 'invalid', 'opening')
+                    || Object.keys(initial).some(key => key !== axis && initial[key] !== renderer.variation()[key])) {
+                    throw new Error(`${id} did not isolate a change to ${axis}`);
+                }
+            }
+            const choices = renderer.variation();
             const score = renderer.captureCurrentScene();
             for (const { resource } of score.assetBindings) {
                 const asset = resource.slice('asset:'.length);
@@ -76,7 +88,8 @@ export async function inspectCompositions(width: number, height: number, prefix:
                 throw new Error(`${id} changed ownership or identity at low quality`);
             }
             const before = renderer.liveParameters();
-            if (!renderer.playAnswer() || renderer.captureCurrentScene().entropy !== score.entropy) {
+            if (!renderer.playAnswer() || renderer.captureCurrentScene().entropy !== score.entropy
+                || renderer.variation() !== choices) {
                 throw new Error(`${id} did not preserve the performance into the second passage`);
             }
             const after = renderer.liveParameters();
@@ -91,7 +104,8 @@ export async function inspectCompositions(width: number, height: number, prefix:
             read();
             const answer = canvas.toDataURL();
             const captured = renderer.captureCurrentScene();
-            if (renderer.setAuthoredScene(captured).length || renderer.newScene() || renderer.playAnswer()) {
+            if (renderer.setAuthoredScene(captured).length || renderer.newScene() || renderer.playAnswer()
+                || (axis && renderer.vary(axis, options[0], 'answer'))) {
                 throw new Error(`${id} did not hold the captured score`);
             }
             // Check the material before it enters feedback. Trails legitimately survive

@@ -1,6 +1,7 @@
 import type { AuthoredScene } from './authored-scene';
 import type { AudioFeatureBus } from './features';
 import { createRng } from './random';
+import type { Axes, Variation } from './variation';
 
 export type Passage = 'opening' | 'answer';
 
@@ -8,7 +9,8 @@ export interface Composition {
     id: string;
     title: string;
     minimumSeconds: number;
-    score(entropy: string, passage?: Passage): AuthoredScene;
+    axes?: Axes;
+    score(entropy: string, passage?: Passage, variation?: Variation): AuthoredScene;
 }
 
 export interface Selection {

@@ -46,6 +46,7 @@ const inspectSelect = document.querySelector<HTMLSelectElement>('#inspect')!;
 const composition = document.querySelector<HTMLSelectElement>('#composition')!;
 const newScene = document.querySelector<HTMLButtonElement>('#new-scene')!;
 const answer = document.querySelector<HTMLButtonElement>('#answer')!;
+const variation = document.querySelector<HTMLElement>('#variation')!;
 composition.add(new Option('Shuffle', ''));
 composition.add(new Option('Editing graph', 'custom'));
 composition.options[1].disabled = true;
@@ -180,6 +181,29 @@ const METERS = [
     'spectralCentroid', 'beatPhase',
 ] as const;
 
+let visibleAxes: string | undefined;
+function showVariation(scene: KernelReadout['scene']): void {
+    const piece = scene?.variation && COMPOSITIONS.find(item => item.id === scene.themeId);
+    variation.hidden = !piece?.axes;
+    if (!piece?.axes || !scene?.variation) return;
+    if (visibleAxes !== piece.id) {
+        visibleAxes = piece.id;
+        const controls = Object.entries(piece.axes).map(([axis, values]) => {
+            const label = document.createElement('label');
+            const select = document.createElement('select');
+            select.name = axis;
+            for (const value of values) select.add(new Option(value.replace(/-/g, ' '), value));
+            select.addEventListener('change', () => handle?.vary(axis, select.value));
+            label.append(axis, select);
+            return label;
+        });
+        variation.querySelector('div')!.replaceChildren(...controls);
+    }
+    for (const input of variation.querySelectorAll('select')) {
+        if (input.value !== scene.variation[input.name]) input.value = scene.variation[input.name];
+    }
+}
+
 function render(readout: KernelReadout): void {
     // Parked on `window` so a headless probe can read the graph without the panel having to render it.
     (window as unknown as Record<string, unknown>).__readout = readout;
@@ -190,6 +214,7 @@ function render(readout: KernelReadout): void {
     composition.disabled = newScene.disabled = held || !scene;
     answer.disabled = scene?.passage !== 'opening';
     if (scene) composition.value = held ? 'custom' : scene.themeId;
+    showVariation(scene);
     const rows: [string, string][] = [
         ['fps', (1000 / Math.max(readout.frameTimeMs, 1)).toFixed(0)],
         ['state', readout.clock.state + (readout.frozen ? ' (frozen)' : '')],
