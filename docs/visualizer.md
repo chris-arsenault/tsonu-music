@@ -19,7 +19,7 @@ Visualizer Lab so development instruments and React Flow never enter the public 
 
 ## What plays
 
-The player rotates through five authored compositions. Each is a complete, editable plugin graph.
+The player rotates through eight authored compositions. Each is a complete, editable plugin graph.
 Each play gets fresh instance seeds. The scheduler covers the catalogue before repeating a piece.
 
 | Composition | Opening | Second passage | Earliest change of piece |
@@ -29,6 +29,9 @@ Each play gets fresh instance seeds. The scheduler covers the catalogue before r
 | Vesper | Bass sets the forward speed through a vaulted hall. The stained glass and its reflection respond to the same impulse. | The arches recede as the window grows toward the viewer. Bass disturbs the water. | 40 s |
 | Verdigris | One flow field shapes the marbling, a gold tree from the mask library and the returning image. | Midrange tears the gold along the current and bass reverses the travelling glint. | 36 s |
 | Moth | Rings shine through a tracery mask. A bass-driven field bends the scales and inkblot together. | The veins spread beyond the wings as the pigment shifts into a neighbouring hue. | 36 s |
+| Orrery | A chrome crown turns above a sunset. Two small satellites swell out of phase. | The camera moves inside the dial and the pearl expands when the pulses coincide. | 42 s |
+| Acid Bloom | Two oil plates circulate behind a screen-printed flower. | The petals expand and an eye opens and closes as the plates fall in and out of phase. | 36 s |
+| Sideband | A train passes a city whose reflection is pulled by a current. | The same current pulls blocks out of previous frames. A repair band restores the skyline. | 38 s |
 
 At half the time in the table, the next onset of strength 0.42 or higher cues the second passage.
 After four seconds without that accent, the passage starts anyway. At the full time, the next such
@@ -204,7 +207,8 @@ See [ADR-0015](./adr/0015-visualizer-single-graph-owned-scene-state.md).
 
 ## Authoring a composition
 
-`plugins/compositions.ts` defines the scores. Each produces an `AuthoredScene` with stable node
+`plugins/compositions.ts` lists the scores. It shares the graph helpers in `plugins/score.ts`
+with the three pieces in `plugins/studies.ts`. Each produces an `AuthoredScene` with stable node
 ids, typed edges, initial parameters, any binding overrides and a kernel grade. An omitted binding
 list inherits the plugin defaults. An empty list pins constants. The normal player and the Lab
 resolve the same documents through `resolveAuthoredScene` with `requireSceneState` enabled.
@@ -240,7 +244,26 @@ light to that frame only.
 
 The scores set kernel tint and palette strength to zero and carry colour inside the graph.
 Moth uses the existing procedural palette and palette mapper. A separate contour pass picks
-out the edges on attacks. The other pieces carry their colours in their material shaders.
+out the edges on attacks. Orrery, Acid Bloom and Sideband share a six-swatch `Pigments`
+node. It holds the dark ground, shadow, cool light, two accents and near-white highlight
+at distinct lightnesses as hue and spread change. When a swatch lies outside sRGB, the
+shader reduces its chroma along a constant hue and lightness in
+[Oklab](https://bottosson.github.io/posts/oklab/). Inspect the palette directly to compare
+the swatches with the colour they appear to have in the final frame.
+
+### Studio techniques
+
+| Piece | What to inspect | Starting point |
+| --- | --- | --- |
+| Orrery | Compare `sky.color` with `crown.color`. The rays hit a fluted torus, a central sphere and two satellites. Reflected directions sample the sky or the strip lights behind the camera. | [Paul Debevec on reflection mapping](https://www.pauldebevec.com/ReflectionMapping/) |
+| Acid Bloom | Compare `oil.color` and `water.color` with `flower.color`. The channels hold liquid density, contour bands and trapped air. The print cuts outlines from both plates and displaces its halftone on attacks. | [Joshua White on projecting dyed liquids](https://www.livedesignonline.com/theatre/deja-view-joshua-light-show-back) and [Cooper Hewitt on vibrating poster colours](https://www.cooperhewitt.org/2013/01/29/good-vibrations/) |
+| Sideband | Blue in `packets.blocks` marks missing blocks. Compare `city.color`, `live.color` and `carry.color`. The fresh picture and transported memory take complementary portions of the screen. The motion is synthetic and the codec stays intact. | [Smithsonian on datamoshing](https://americanart.si.edu/artwork/monster-movie-86385) and [Datamoshing with Optical Flow](https://yaksoy.github.io/datamosh/) |
+
+The default motion field is half the image width and height. At reduced quality it can
+be smaller still. For an unfiltered read, multiply the normalized coordinates by the
+input texture's own size. The composition harness checks Sideband's block mask against
+the live image at the same instant.
+
 The editor can still apply a scheme from `core/palettes.ts`, override the grade or bind grade
 parameters to the audio. Older documents with a theme keep its palette policy.
 

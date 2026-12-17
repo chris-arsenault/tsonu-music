@@ -9,6 +9,7 @@ import {
 import { silentFeatureBus, type AudioFeatureBus } from './features';
 import { bindingMode, type ParameterBinding } from './bindings';
 import { allDefinitions } from '../plugins/registry';
+import { gestureValues, restingGesture } from './gestures';
 
 function features(overrides: Partial<AudioFeatureBus['continuous']> = {}): AudioFeatureBus {
     return silentFeatureBus(overrides);
@@ -214,16 +215,16 @@ describe('every bound plugin reacts to its feature', () => {
     });
 
     test('every bound parameter names a feature the bus actually carries', () => {
-        const continuous = new Set(Object.keys(features().continuous));
-        const events = new Set(Object.keys(features().events));
+        const frame = { ...features(), gestures: gestureValues(restingGesture) };
 
         for (const definition of allDefinitions()) {
             for (const binding of definition.defaultBindings ?? []) {
-                // An impulse fires from an event channel; every other mode reads the continuous bus.
-                // Checking the wrong one is how a binding ends up reading a name nothing ever sets.
-                const carried = bindingMode(binding) === 'impulse' ? events : continuous;
-
-                expect(carried, `${definition.id} binds ${binding.feature}`).toContain(binding.feature);
+                const label = `${definition.id} binds ${binding.feature}`;
+                if (bindingMode(binding) === 'impulse') {
+                    expect(Object.keys(frame.events), label).toContain(binding.feature);
+                } else {
+                    expect(readFeature(frame, binding.feature), label).toBeTypeOf('number');
+                }
             }
         }
     });

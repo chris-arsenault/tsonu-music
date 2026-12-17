@@ -1,40 +1,10 @@
-import { AUTHORED_SCENE_VERSION, edgeIdFor, type AuthoredScene, type AuthoredNode, type AuthoredEdge } from '../core/authored-scene';
-import { layoutNodes } from '../core/graph-layout';
+import type { AuthoredScene } from '../core/authored-scene';
+import { bloom, bloomAxes, orrery, orreryAxes, sideband, sidebandAxes } from './studies';
+import { composition, link, trails } from './score';
 import type { Composition, Passage } from '../core/programme';
 import { assetResourceId } from '../core/wiring';
 import { arrange, type Variation } from '../core/variation';
 import { createRng } from '../core/random';
-
-type Node = Omit<AuthoredNode, 'position'>;
-
-function link(fromId: string, output: string, toId: string, input: string, feedback = false): AuthoredEdge {
-    const from = { node: fromId, port: output };
-    const to = { node: toId, port: input };
-    return { id: edgeIdFor(from, to, feedback), from, to, feedback };
-}
-
-function composition(entropy: string, nodes: Node[], edges: AuthoredEdge[], exposure: number): AuthoredScene {
-    const positions = layoutNodes(nodes, edges.map(edge => ({
-        from: edge.from.node, to: edge.to.node, feedback: edge.feedback,
-    })), { rowHeight: 320 });
-    return {
-        version: AUTHORED_SCENE_VERSION, entropy,
-        nodes: nodes.map(node => ({ ...node, position: positions[node.id] })),
-        edges, assetBindings: [], present: { node: 'memory', port: 'display' },
-        kernel: {
-            grade: { parameters: { tint: 0, contrast: 0.92, saturation: 0.87, exposure }, bindings: [] },
-            palette: { strength: 0 },
-        },
-    };
-}
-
-function trails(source: string): AuthoredEdge[] {
-    return [
-        link(source, 'color', 'memory', 'source'),
-        link('memory', 'color', 'transport', 'source', true),
-        link('transport', 'color', 'memory', 'history'),
-    ];
-}
 
 export function filament(entropy: string, passage: Passage = 'opening'): AuthoredScene {
     const spin = createRng(entropy).fork('filament').chance(0.5) ? 1 : -1;
@@ -344,5 +314,8 @@ export const COMPOSITIONS: readonly Composition[] = [
     { id: 'tidelands', title: 'Tidelands', minimumSeconds: 38, score: tidelands },
     { id: 'vesper', title: 'Vesper', minimumSeconds: 40, score: vesper },
     { id: 'verdigris', title: 'Verdigris', minimumSeconds: 36, score: verdigris },
+    { id: 'orrery', title: 'Orrery', minimumSeconds: 42, score: orrery, axes: orreryAxes },
+    { id: 'bloom', title: 'Acid Bloom', minimumSeconds: 36, score: bloom, axes: bloomAxes },
+    { id: 'sideband', title: 'Sideband', minimumSeconds: 38, score: sideband, axes: sidebandAxes },
     { id: 'moth', title: 'Moth', minimumSeconds: 36, score: moth, axes: mothAxes },
 ];

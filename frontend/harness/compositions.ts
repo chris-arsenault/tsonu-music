@@ -113,6 +113,28 @@ export async function inspectCompositions(width: number, height: number, prefix:
             const source = captured.edges.find(edge => edge.to.node === 'memory' && edge.to.port === 'source')!.from;
             const target = renderer.resourceIds().find(key => key.endsWith('/' + resourceIdFor(source.node, source.port)));
             if (!target) throw new Error(`${id} has no inspectable material`);
+            if (id === 'sideband') {
+                const blocks = renderer.resourceIds().find(key => key.endsWith('/' + resourceIdFor('packets', 'blocks')));
+                if (!blocks) throw new Error('Missing block decisions');
+                let lost = 0;
+                for (let n = 0; n < 6; n++) {
+                    draw(0.2, 0, blocks);
+                    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                    const decisions = pixels.slice();
+                    // Inspect the two ends of the half-resolution field at the same
+                    // instant. Ignore interpolated boundaries in the inspection view.
+                    draw(0, 0, target);
+                    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                    for (let k = 0; k < pixels.length; k += 4) {
+                        if (decisions[k + 2] < 254) continue;
+                        lost++;
+                        if (pixels[k] || pixels[k + 1] || pixels[k + 2]) {
+                            throw new Error('New material leaked into a predicted block');
+                        }
+                    }
+                }
+                if (!lost) throw new Error('No predicted blocks in Sideband');
+            }
             draw(0.1, 0, target);
             read();
             const muted = { ...captured, nodes: captured.nodes.map(node =>

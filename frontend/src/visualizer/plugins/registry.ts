@@ -97,6 +97,13 @@ import { createOnsetTrain } from './fields/onset-train';
 import { createRibbonPath } from './sources/ribbon-path';
 import { createThreadRenderer } from './sources/threads';
 import { createSpectralRelief } from './fields/spectral-relief';
+import { createHighline } from './sources/highline';
+import { createPacketCarry, createPacketField, createTransmission } from './transformers/packets';
+import { createOverprint } from './compositors/overprint';
+import { createOilPlate } from './sources/oil-plate';
+import { createPigments } from './sources/pigments';
+import { createFirmament } from './sources/firmament';
+import { createArmillary } from './transformers/armillary';
 import { createEclipse } from './sources/eclipse';
 import { createHorizon } from './compositors/horizon';
 import { createRoseWindow } from './sources/rose-window';
@@ -225,6 +232,15 @@ export function allDefinitions(): VisualPluginDefinition[] {
         createNave(),
         createMarbling(),
         createInlay(),
+        createPigments(),
+        createFirmament(),
+        createArmillary(),
+        createOilPlate(),
+        createOverprint(),
+        createHighline(),
+        createPacketField(),
+        createTransmission(),
+        createPacketCarry(),
     ];
 }
 

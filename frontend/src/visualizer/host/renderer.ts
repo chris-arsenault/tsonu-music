@@ -36,7 +36,7 @@ import {
 import type { AudioFeatureBus } from '../core/features';
 import type { PlaybackClock } from '../core/clock';
 import type { QualityProfile } from '../core/performance';
-import type { DiagnosticsControls } from '../core/diagnostics';
+import { simulationDelta, type DiagnosticsControls } from '../core/diagnostics';
 import { graphCycles } from '../core/loop-gain';
 import { planTargets } from '../core/render-plan';
 import { freshSceneEntropy, instanceSeed } from '../core/random';
@@ -443,11 +443,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     .map((crossfade) => advanceCrossfade(crossfade, fadeDelta))
                     .filter((crossfade) => !isCrossfadeComplete(crossfade));
 
-                // The compositor's parameters advance exactly as a plugin instance's do: bindings
-                // resolved against the live bus, then the same role-aware slow modulation.
                 if (frame.clearTransients) gestures = restingGesture;
-                gestures = advanceGestures(gestures, frame.features.continuous,
-                    frame.profile.reducedMotion ? 0 : frame.deltaSeconds);
+                const step = frame.controls ? simulationDelta(frame.controls, frame.deltaSeconds) : frame.deltaSeconds;
+                gestures = advanceGestures(gestures, frame.features.continuous, frame.profile.reducedMotion ? 0 : step);
                 const features = { ...frame.features, gestures: gestureValues(gestures) };
                 gradeParameters = resolveParameters(
                     gradeParameters,
