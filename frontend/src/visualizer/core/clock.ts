@@ -72,6 +72,14 @@ export function isFrozen(clock: PlaybackClock): boolean {
     return clock.state !== 'playing';
 }
 
+/** Integrate audible progress only. A hidden tab or a long frame must not deliver
+ * minutes of motion to an integrator in a single step when the page returns. */
+export function playbackDelta(previous: PlaybackClock, clock: PlaybackClock, effects: readonly ClockEffect[]): number {
+    if (isFrozen(previous) || isFrozen(clock) || previous.generation !== clock.generation
+        || effects.includes('clear-analysis-history') || effects.includes('suppress-transients')) return 0;
+    return Math.max(0, Math.min(0.25, clock.playbackTime - previous.playbackTime));
+}
+
 export function advanceClock(clock: PlaybackClock, event: ClockEvent): ClockTransition {
     switch (event.kind) {
         case 'track-changed':

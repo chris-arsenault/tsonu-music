@@ -47,6 +47,24 @@ describe('audio tap lifetime', () => {
         FakeAudioWorkletNode.instances = [];
     });
 
+    test('preserves short strikes between draws, discards old ones and flushes on seek', async () => {
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        vi.stubGlobal('AudioWorkletNode', FakeAudioWorkletNode);
+        const tap = await acquireTap({ paused: false } as HTMLMediaElement);
+        const post = (audioTime: number, hit = false) => FakeAudioWorkletNode.instances[0].port.onmessage?.({
+            data: { audioTime, rms: 0.12, onsets: hit ? [{ audioTime, strength: 0.8 }] : [] },
+        } as MessageEvent);
+        post(1, true);
+        post(3, true);
+        post(3.02);
+        expect(tap.takeSnapshot()).toMatchObject({ audioTime: 3.02, onsets: [{ audioTime: 3, strength: 0.8 }] });
+        expect(tap.takeSnapshot()).toBeUndefined();
+        post(4, true);
+        tap.reset();
+        expect(tap.takeSnapshot()).toBeUndefined();
+        tap.dispose();
+    });
+
     test('reconnects the same analysis branch when the visualizer reopens', async () => {
         vi.stubGlobal('AudioContext', FakeAudioContext);
         vi.stubGlobal('AudioWorkletNode', FakeAudioWorkletNode);

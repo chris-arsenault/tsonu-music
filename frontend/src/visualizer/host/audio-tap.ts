@@ -94,7 +94,13 @@ async function createTap(element: HTMLMediaElement): Promise<AudioTap> {
     };
 
     const handleSnapshot = (event: MessageEvent<FeatureSnapshot>) => {
-        latest = event.data;
+        // Analysis can post several times between two draws. Keep the latest continuous
+        // channels and carry distinct strikes across that gap, bounded for hidden tabs.
+        const snapshot = event.data;
+        latest = latest?.onsets.length
+            ? { ...snapshot, onsets: [...latest.onsets, ...snapshot.onsets]
+                .filter(hit => hit.audioTime >= snapshot.audioTime - 0.25) }
+            : snapshot;
         noteSilence(event.data.rms);
     };
 
@@ -169,6 +175,7 @@ async function createTap(element: HTMLMediaElement): Promise<AudioTap> {
         },
 
         reset() {
+            latest = undefined;
             fallback?.reset();
 
             const command: AnalysisCommand = { kind: 'reset' };

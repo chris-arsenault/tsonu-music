@@ -94,6 +94,7 @@ export interface RuntimeFrame {
     crossfades?: readonly Crossfade[];
     /** Set on the frame a seek or track change lands, to drop stale impacts alongside audio events. */
     clearTransients?: boolean;
+    muted?: readonly string[];
     /** Diagnostics overrides. Absent in normal operation. */
     controls?: DiagnosticsControls;
     /** The active quality profile, so the ladder's plugin-level rungs take effect. */
@@ -208,6 +209,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
         stats: RuntimeStats,
         parameters: Readonly<Record<string, number>>,
         deltaSeconds: number,
+        reducedMotion?: boolean,
     ): void {
         const program = device.useProgram(pass.shader);
         if (!program) {
@@ -261,6 +263,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
         device.setUniforms(program, {
             ...mergeUniforms(pass.uniforms, parameters),
             uResolution: [target?.width ?? plan.width, target?.height ?? plan.height],
+            uReducedMotion: reducedMotion ? 1 : 0,
             // Supplied centrally so any shader integrating across frames — feedback decay, warp
             // strength — can correct for the frame it actually got instead of assuming sixty a
             // second. A frozen clock passes zero and those shaders hold.
@@ -268,7 +271,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
         });
 
         if (pass.kind === 'geometry') {
-            device.drawGeometry(program, pass.geometry, pass.primitive, pass.vertexCount);
+            device.drawGeometry(program, pass.geometry, pass.primitive, pass.vertexCount, pass.instanceCount);
         } else {
             device.drawFullscreen();
         }
@@ -350,7 +353,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
             // A disabled plugin is skipped entirely, so its contribution disappears while everything
             // downstream keeps running against whatever remains. Ladder rungs 5 to 7 drop whole
             // plugins rather than reducing resolution.
-            const skipped = new Set<string>();
+            const skipped = new Set(frame.muted);
             for (const node of graph.order) {
                 if (!byInstance.has(node.instanceId)) {
                     skipped.add(node.instanceId);
@@ -383,11 +386,18 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
             for (const node of graph.order) {
                 const active = byInstance.get(node.instanceId);
                 if (!active || dead.has(node.instanceId)) {
+                    // A muted or quality-suppressed branch must leave transparent inputs.
+                    // Otherwise its last texture is still composited forever, especially
+                    // visible when a capture turns off one branch of a layer mixer.
+                    for (const resource of Object.values(node.outputs)) {
+                        const key = plan.writeKeys[resource];
+                        const size = plan.sizes[resource];
+                        if (key && size) device.beginPass(device.acquireTarget(key, size.width, size.height), 'none', true);
+                    }
                     continue;
                 }
 
-                // Scene bindings override the plugin's defaults, since the scheduler redistributes them
-                // across features to keep a scene from pulsing together.
+                // An explicit empty binding list holds the authored parameters constant.
                 const bindings = active.bindings ?? active.node.definition.defaultBindings ?? [];
                 active.parameters = resolveParameters(
                     active.parameters,
@@ -405,6 +415,8 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
 
                 active.instance.update({
                     clock: frame.clock,
+                    clearTransients: frame.clearTransients,
+                    reducedMotion: frame.profile?.reducedMotion,
                     features: frame.features,
                     deltaSeconds,
                     seed: active.seed,
@@ -434,7 +446,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                 });
 
                 for (const pass of passes) {
-                    executePass(pass, node, plan, stats, renderedParameters, deltaSeconds);
+                    executePass(pass, node, plan, stats, renderedParameters, deltaSeconds, frame.profile?.reducedMotion);
                 }
             }
 
@@ -451,6 +463,8 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                 );
                 active.instance.update({
                     clock: frame.clock,
+                    clearTransients: frame.clearTransients,
+                    reducedMotion: frame.profile?.reducedMotion,
                     features: frame.features,
                     deltaSeconds,
                     seed: active.seed,
@@ -477,7 +491,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                     renderWidth: plan.width,
                     renderHeight: plan.height,
                 })) {
-                    executePass(pass, active.node, plan, stats, renderedParameters, deltaSeconds);
+                    executePass(pass, active.node, plan, stats, renderedParameters, deltaSeconds, frame.profile?.reducedMotion);
                 }
             }
 

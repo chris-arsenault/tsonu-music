@@ -1,0 +1,127 @@
+import { COMPOSITIONS } from '../src/visualizer/plugins/compositions';
+import { createRenderer } from '../src/visualizer/host/renderer';
+import { profileFor } from '../src/visualizer/core/performance';
+import { createDiagnosticsControls } from '../src/visualizer/core/diagnostics';
+import { resourceIdFor } from '../src/visualizer/core/graph';
+import { featuresAt } from './measure';
+
+/** Exercise scheduled playback including the asset, quality and editor boundaries.
+ * The PNGs are for visual review. Pixel equality is only a check on pause. */
+export async function inspectCompositions(width: number, height: number, prefix: string) {
+    const reports = [];
+    for (const { id } of COMPOSITIONS) {
+        const canvas = document.createElement('canvas');
+        canvas.style.cssText = `position:fixed;inset:0;width:${width}px;height:${height}px`;
+        document.body.appendChild(canvas);
+        const created = createRenderer(canvas, {
+            profile: profileFor(0), compositionId: id, entropy: `${prefix}-${id}`,
+        });
+        if (!created.ok) throw new Error(`${id}: ${created.failure} ${created.detail ?? ''}`);
+        const renderer = created.renderer;
+        const gl = canvas.getContext('webgl2')!;
+        const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+        let time = 0;
+        function draw(delta: number, level = 0, inspectResource?: string) {
+            time += delta;
+            const stats = renderer.renderFrame({
+                clock: {
+                    trackId: 'test', playbackTime: time, duration: 60,
+                    state: delta ? 'playing' : 'paused', generation: 1,
+                },
+                features: featuresAt(time), deltaSeconds: delta, profile: profileFor(level),
+                controls: { ...createDiagnosticsControls(), inspectResource },
+                clearTransients: false,
+            });
+            const errors = renderer.problems();
+            if (gl.getError() !== gl.NO_ERROR || errors.length) {
+                throw new Error(`${id} WebGL failure ${errors.join(', ')}`);
+            }
+            return stats;
+        }
+
+        function read() {
+            gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            const first = pixels[0];
+            if (!pixels.some((channel, i) => i % 4 === 0 && Math.abs(channel - first) > 16)) {
+                throw new Error(`${id} produced a flat frame`);
+            }
+            return pixels.slice();
+        }
+
+        try {
+            const score = renderer.captureCurrentScene();
+            for (const { resource } of score.assetBindings) {
+                const asset = resource.slice('asset:'.length);
+                const mask = asset.slice('mask:'.length);
+                const image = new Image();
+                image.src = new URL(`../public/masks/${mask}.png`, import.meta.url).href;
+                await image.decode();
+                renderer.uploadAsset(asset, 'mask', image);
+            }
+            for (let n = 0; draw(0).pendingShaders; n++) {
+                if (n >= 500) throw new Error(`${id} shaders never linked`);
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            for (let n = 0; n < 24; n++) draw(0.1);
+            const reference = read();
+            const full = canvas.toDataURL();
+            for (let n = 0; n < 4; n++) draw(0);
+            if (read().some((value, index) => value !== reference[index])) {
+                throw new Error(`${id} changed while paused`);
+            }
+            const floor = draw(0.1, 8);
+            read();
+            const low = canvas.toDataURL();
+            if (renderer.authoredScene() || renderer.captureCurrentScene().entropy !== score.entropy) {
+                throw new Error(`${id} changed ownership or identity at low quality`);
+            }
+            const before = renderer.liveParameters();
+            if (!renderer.playAnswer() || renderer.captureCurrentScene().entropy !== score.entropy) {
+                throw new Error(`${id} did not preserve the performance into the second passage`);
+            }
+            const after = renderer.liveParameters();
+            for (const node of score.nodes) {
+                for (const binding of node.bindings ?? []) {
+                    if (binding.mode === 'rate' && after[node.id][binding.parameter] !== before[node.id][binding.parameter]) {
+                        throw new Error(`${id} reset the integrated value of ${node.id}.${binding.parameter}`);
+                    }
+                }
+            }
+            for (let n = 0; n < 24; n++) draw(0.1);
+            read();
+            const answer = canvas.toDataURL();
+            const captured = renderer.captureCurrentScene();
+            if (renderer.setAuthoredScene(captured).length || renderer.newScene() || renderer.playAnswer()) {
+                throw new Error(`${id} did not hold the captured score`);
+            }
+            // Check the material before it enters feedback. Trails legitimately survive
+            // muting a source, so looking at the final canvas would miss stale textures.
+            const source = captured.edges.find(edge => edge.to.node === 'memory' && edge.to.port === 'source')!.from;
+            const target = renderer.resourceIds().find(key => key.endsWith('/' + resourceIdFor(source.node, source.port)));
+            if (!target) throw new Error(`${id} has no inspectable material`);
+            draw(0.1, 0, target);
+            read();
+            const muted = { ...captured, nodes: captured.nodes.map(node =>
+                node.id === source.node ? { ...node, muted: true } : node) };
+            if (renderer.setAuthoredScene(muted).length) throw new Error(`${id} rejected mute`);
+            draw(0.1, 0, target);
+            gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            if (pixels.some((value, i) => i % 4 !== 3 && value > 0)) {
+                throw new Error(`${id} retained material from the muted branch`);
+            }
+            if (renderer.setAuthoredScene(captured).length) throw new Error(`${id} rejected unmute`);
+            draw(0.1, 0, target);
+            read();
+            draw(0.1);
+            read();
+            if (!renderer.clearAuthoredScene() || renderer.themeId() === id) {
+                throw new Error(`${id} did not advance on release`);
+            }
+            reports.push({ id, entropy: score.entropy, suppressedAtFloor: floor.suppressedPlugins, full, low, answer });
+        } finally {
+            renderer.dispose();
+            canvas.remove();
+        }
+    }
+    return reports;
+}

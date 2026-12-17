@@ -82,6 +82,7 @@
             }
             button:hover, select:hover { border-color: #4a4a5a; }
             button[aria-pressed='true'] { background: #2a2a38; border-color: #5a5a72; }
+            button:disabled, select:disabled { color: #8a8a99; cursor: default; }
             select { width: 100%; cursor: default; }
 
             audio { width: 100%; }
@@ -121,8 +122,11 @@
                 <h2>Audio</h2>
                 <select id="track"></select>
                 <audio id="player" controls loop></audio>
+                <label for="composition">Composition</label>
+                <select id="composition"></select>
                 <div class="row" style="margin-top: 6px">
-                    <button id="new-scene">New scene</button>
+                    <button id="new-scene" disabled>New scene</button>
+                    <button id="answer" disabled>Second passage</button>
                     <button id="freeze" aria-pressed="false">Freeze</button>
                     <button id="artwork" aria-pressed="false">Artwork</button>
                     <button id="reduced" aria-pressed="false">Reduced motion</button>

@@ -3,9 +3,30 @@ import {
     advanceClock,
     initialClock,
     isFrozen,
+    playbackDelta,
     type ClockEvent,
     type PlaybackClock,
 } from './clock';
+
+describe('simulation time', () => {
+    const from: PlaybackClock = { ...initialClock, state: 'playing', playbackTime: 1 };
+    const to = { ...from, playbackTime: 1.04 };
+
+    test('integrates actual progress, dropping backward jumps and capping long frames', () => {
+        expect(playbackDelta(from, to, [])).toBeCloseTo(0.04);
+        expect(playbackDelta(from, from, [])).toBe(0);
+        expect(playbackDelta(to, from, [])).toBe(0);
+        expect(playbackDelta(from, { ...to, playbackTime: 100 }, [])).toBe(0.25);
+    });
+
+    test('drops time spanning pause, buffering, seeks or track changes', () => {
+        expect(playbackDelta({ ...from, state: 'paused' }, to, [])).toBe(0);
+        expect(playbackDelta(from, { ...to, state: 'buffering' }, [])).toBe(0);
+        expect(playbackDelta(from, to, ['clear-analysis-history'])).toBe(0);
+        expect(playbackDelta(from, to, ['suppress-transients'])).toBe(0);
+        expect(playbackDelta(from, { ...to, generation: 1 }, [])).toBe(0);
+    });
+});
 
 function run(events: ClockEvent[], from: PlaybackClock = initialClock) {
     return events.reduce(

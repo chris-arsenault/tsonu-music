@@ -30,6 +30,7 @@ export interface SimpleShaderPlugin {
         type: PortType;
         required: boolean;
         sampler?: string;
+        fromAsset?: boolean;
         multiple?: boolean;
         /** An argument to what this plugin makes, not material it processes. See `PluginPort`. */
         structural?: boolean;
@@ -127,6 +128,7 @@ export function defineShaderPlugin(spec: SimpleShaderPlugin): VisualPluginDefini
             name: input.name,
             type: input.type,
             required: input.required,
+            fromAsset: input.fromAsset,
             multiple: input.multiple,
             structural: input.structural,
             gainParameter: input.gainParameter,

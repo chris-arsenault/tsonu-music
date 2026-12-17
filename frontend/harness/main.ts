@@ -8,6 +8,7 @@
 
 import { measureScene, type SceneMeasurement } from './measure';
 import { runFixtureMatrix } from './fixtures';
+import { inspectCompositions } from './compositions';
 
 const parameters = new URLSearchParams(location.search);
 /** `scenes` measures generated scenes as before; `fixtures` runs the combine-operator matrix. */
@@ -25,6 +26,11 @@ const prefix = parameters.get('prefix') ?? 'harness';
 const output = document.getElementById('results')!;
 
 async function run(): Promise<void> {
+    if (mode === 'compositions') {
+        output.textContent = JSON.stringify(await inspectCompositions(width, height, prefix));
+        output.dataset.state = 'done';
+        return;
+    }
     const results: (SceneMeasurement | { entropy: string; error: string })[] = [];
 
     for (let index = 0; index < count; index += 1) {

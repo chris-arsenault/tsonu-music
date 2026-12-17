@@ -17,6 +17,26 @@ path. Safari remains on native HLS and does not offer the visualizer.
 The public modal has no graph editor or debug-query access. Authoring is confined to the checked-in
 Visualizer Lab so development instruments and React Flow never enter the public application graph.
 
+## What plays
+
+The player rotates through four authored compositions. Each is a complete, editable plugin graph.
+Each play gets fresh instance seeds. The scheduler covers the catalogue before repeating a piece.
+
+| Composition | Opening | Second passage | Earliest change of piece |
+| --- | --- | --- | --- |
+| Filament | Strikes run along a folded ribbon. Repeated hits wind it into a second loop. A separate vortex stirs the dust. | Midrange opens the folds. A spiral carries the trails for longer. | 44 s |
+| Tidelands | A spectrogram travels from the horizon toward the viewer. Strikes ripple through a crescent above the ridges. | Low mids move the disc toward eclipse. Attacks pick out the corona. | 38 s |
+| Vesper | Bass sets the forward speed through a vaulted hall. The stained glass and its reflection respond to the same impulse. | The arches recede as the window grows toward the viewer. Bass disturbs the water. | 40 s |
+| Verdigris | One flow field shapes the marbling, a gold tree from the mask library and the returning image. | Midrange tears the gold along the current and bass reverses the travelling glint. | 36 s |
+
+At half the time in the table, the next onset of strength 0.42 or higher cues the second passage.
+After four seconds without that accent, the passage starts anyway. At the full time, the next such
+accent starts a new piece, with a nine-second limit on the wait. These timers count active playback.
+A track change starts another piece when playback owns the graph. Under reduced motion
+the scheduler holds one composition for the track.
+
+See [ADR-0020](./adr/0020-visualizer-authored-programme.md).
+
 ## Visualizer Lab and editor
 
 Run `cd frontend && pnpm dev:visualizer`, then open <http://127.0.0.1:26010> and click **Start**. The
@@ -25,12 +45,16 @@ gate. Its editor opens below the canvas and carries three tabs: the scene graph,
 meters, and the playback, performance and GPU readouts. Only `frontend/devlab/audio/` is ignored;
 the Lab itself is checked in.
 
-**Capture scene** freezes what is rendering into a scene document and hands the graph to it. While a
-document is in control the scene holds still — the scheduler neither mutates nor rebuilds it, and the
-quality ladder does not suppress plugins out of it — so a composition can be examined a node at a
-time. **Release to scheduler** hands it back and starts a fresh scene. Selecting a node routes its
-output to the whole canvas; selecting a muted one excludes it from the graph along with anything it
-leaves unreachable.
+Use **Composition** to audition a specific piece or **New scene** to move through the catalogue.
+**Second passage** cues the change immediately, keeping the current seeds and accumulated motion.
+**Freeze** holds the schedule while audio and simulation continue. **Capture scene** puts the
+current passage under editor control and makes its inherited bindings, seeds, grade and feedback
+available for editing. A captured graph survives track and artwork changes. The Lab pins full
+quality while editing. **Release to scheduler** resumes automatic playback with a fresh piece.
+
+Select an image output to see that stage on the canvas. Muting a node removes its contribution
+and drops work that no longer reaches the image. To study Filament, compare the threads, dust and
+combined image. In Tidelands, compare the depth texture with the lit ridges and sky.
 
 The graph shows more than the document's own edges. The layer stack — every colour output nothing
 else consumes, which is what actually reaches the screen — is drawn as dashed edges into the stage
@@ -112,26 +136,21 @@ changes the speed of a motion rather than the size of a displacement — `spin` 
 an integrated phase velocity, folded into a shader plugin's `uPhase`. `impulse` fires a decaying
 envelope from a detected onset or beat. A frozen clock passes zero delta and all three hold.
 
-Reactivity is distributed by signal shape. Every bus channel is classified by how it behaves —
-`level` riders that occupy [0, 1] uniformly, `pulse` gates and event envelopes, the `beatPhase`
-sawtooth, and detected `event` channels — and distribution substitutes a binding's feature freely
-within its shape, so a scene spreads across channels rather than pulsing together on every beat
-while a rider is never replaced by a gate. The response is a per-scene draw as well: a binding may
-declare expressions (`glide`, `punch`, `swing`, `spin`) beside its authored `follow`, and
-distribution draws one, rewriting the envelope, range, or mode accordingly — the same warp
-strength follows the bass in one scene, swells over phrases in another, and kicks on hits in a
-third. A feature outside every shape pool is left as authored.
+Scheduled compositions keep the feature, response range, attack, release and mode authored
+for each binding. The generator used in the comparison harness still distributes features by
+signal shape and can draw alternative expressions.
 
 ## Time
 
 Visual time comes from the playback clock, a state machine over media events.
 `requestAnimationFrame` schedules frames and contributes nothing to visual time.
 
-Simulators, feedback, mutation timers, and beat phase advance only while audio is playing. Every
-other state passes zero delta, which holds them in place while retaining the current frame. Pause,
+Simulators, feedback, passage timers, and beat phase advance only while audio is playing. Every
+other state passes zero delta. The clock samples the media position on every frame and caps a
+single simulation step at 250 ms. Pause,
 stall, and seek freeze; seek and track change additionally clear queued events, drop short-term
 analysis history, and invalidate tempo. A track change increments a generation counter and selects a
-new scene from fresh entropy.
+new scene from fresh entropy unless the graph is held.
 
 ## Rendering
 
@@ -146,7 +165,7 @@ cooperation.
 The render graph validates connections by port type, rejects over-subscribed ports and unsatisfied
 required inputs, and requires that a cycle declare its closing edge as feedback. A declared feedback
 edge reads the previous frame through alternating ping-pong slots. Compilation keeps a stable
-execution order for the active graph; scene selection itself is fresh and non-repeatable.
+execution order for the active graph. The selected score and entropy reproduce the same graph.
 
 Asset textures bind as graph resources separately from edges, since an asset has no execution order.
 A derived texture always wins over the raw asset it came from.
@@ -164,119 +183,48 @@ Material that recirculates is read without filtering. A texture read at a coordi
 returns a weighted mean of the four around it, and a stage that displaces its own past applies that
 mean once per frame for as long as the material survives, which is hundreds of times; the transports
 snap the coordinate to a texel centre instead. Material therefore moves in whole-texel steps. The
-combine assembly draws between the two accumulating operators, `flow` and `deposit`. `max` remains
-in the catalog for authored documents and is not drawn: a running maximum against displaced history
-is a morphological dilation, which erases structure as thoroughly as a blur while containing no
-average. See [ADR-0019](./adr/0019-visualizer-structure-preserving-recirculation.md).
+score chooses `flow` or `deposit` and presents the combine's `display` port. Its `color` port
+holds the recurrence. On a zero step, both the warp and the combine copy the state exactly.
+The original `max` operator remains available to the editor. See [ADR-0019](./adr/0019-visualizer-structure-preserving-recirculation.md).
 
 The state resource is ping-ponged because its historical edge explicitly reads the previous slot.
 Its survival is per second, so trail length is independent of refresh rate. A frozen clock holds the
 transition; a seek, track change, or genuinely new scene clears the new scene's historical slots.
 Outgoing scenes keep separate resource keys while they crossfade.
 
-The composed scene state is graded onto the canvas last, and that is the only stage that compresses.
-Luminance is rolled off and the colour rescaled by the same factor, rather than each channel being
-compressed on its own — per-channel compression pulls the brightest channel down hardest, which
-desaturates exactly the material that was most saturated. `ToneMapper` still runs inside the graph,
-but it cannot be the final word, because everything after it can still add light.
+The final grade meters luminance, rolls off highlights and rescales the colour by the same
+factor. The graph may include its own tone mapping upstream.
 
 See [ADR-0015](./adr/0015-visualizer-single-graph-owned-scene-state.md).
 
-## Scenes
+## Authoring a composition
 
-The scheduler assembles scenes from scene grammar and plugin character rather than compatibility
-alone. A theme states the character it wants; category counts, dominant-generator caps, and feedback
-and symmetry limits are enforced during assembly. The three families the specification describes with
-an explicit feedback stage declare a feedback minimum as well as a maximum, and the scheduler repairs
-a shortfall directly rather than leaving it to a retry.
+`plugins/compositions.ts` defines the scores. Each produces an `AuthoredScene` with stable node
+ids, typed edges, initial parameters, any binding overrides and a kernel grade. An omitted binding
+list inherits the plugin defaults. An empty list pins constants. The normal player and the Lab
+resolve the same documents through `resolveAuthoredScene` with `requireSceneState` enabled.
+Every graph reaches `compileGraph`. The scene grammar and generated families remain available
+for comparative work in the harness.
 
-The grammar also constrains how a scene is joined, not only what it contains. A family that names a
-spatial field requires one to actually be produced — the field category alone does not guarantee it,
-since a particle emitter sits there while producing a spawn buffer. And a scene must reach a minimum
-number of distinct material branches, counted after wiring, so a compositor reading one branch twice
-is rejected rather than counted as composing. A family built for clean geometry declares no field
-requirement; its scenes accumulate and decay without being dragged. Full scenes require multiple material producers and
-one or two explicit compositors. Candidate selection checks that a plugin's required inputs are
-producible by what is already chosen, and candidates with orphan fields or simulations are discarded.
+`core/programme.ts` selects the next piece and decides when to cue a passage. An answer keeps
+the opening's entropy. Nodes with the same id, plugin, seed and resources keep their state,
+including integrated camera position, particle populations and smoothed parameters. Replacing
+the transport in Filament leaves the ribbon simulation and the history texture in place.
 
-Wiring connects each required input to the freshest compatible output, but reserves distinct colour
-producers for a mixer's two inputs. A flow-field compositor traces through force textures, warps
-visible material, and derives chromatic ribbons from the same samples. Collision fields additionally
-carry boundary proximity so particles reflect from mask-derived geometry.
+The renderer sends typed event streams, geometry and particle data between CPU stages in
+graph order. The GPU receives geometry through ordinary passes. Filament uploads one sampled
+path and draws its fibres in instances. Its first batch clears the target. Later batches add
+light to that frame only.
 
-A branch the chain does not consume becomes an argument to a stage already in the picture before it
-becomes a layer. Generators declare structural inputs — a shape's edge and interior, a texture's
-domain, a curve's profile — and a leftover branch is offered to the earliest open one, so a
-spectrum can be a polygon's boundary rather than a picture drawn over it. Structural ports pair in
-one direction: a structural output is data and reaches only a structural input, while a structural
-input takes either data or a picture. What placement cannot seat is joined by a mixer spliced into
-an existing edge, so the mixed result still passes through the transforms and the grade that follow
-it; the splice is rejected unless every mixer in the resulting graph reads two pictures with no
-forward colour path between them. The scene's fold-back loop is drawn once, on the graph assembly
-settled on. See [ADR-0018](./adr/0018-visualizer-branch-placement-over-mixing.md).
+## Colour and assets
 
-Every `value`-bound parameter also receives independent, playback-clocked slow modulation across a
-visible fraction of its authored range, clamped to that range. Several layers therefore breathe,
-fold, and drift concurrently while their immediate response remains distributed across different
-audio features. Rate and impulse bindings are exempt: an integrator is already in continuous motion,
-and an envelope's value is its shape. Structural mutation operates at parameter, plugin,
-branch, and scene granularity. Branch mutation rebuilds within the current family while retaining
-compatible feedback and simulator state; scene mutation is rare. Stateful plugins declare a
-deactivation policy so they leave gracefully rather than vanishing.
+The four scores set tint and palette strength to zero and carry colour in their material shaders.
+The editor can still apply a scheme from `core/palettes.ts`, override the grade or bind grade
+parameters to the audio. Older documents with a theme keep its palette policy.
 
-Each new scene varies visual-family priority before fallback, so the first viable family cannot
-monopolize every track.
-
-## Colour
-
-A scene draws one curated scheme from `core/palettes.ts` — nineteen hand-designed palettes ported
-from the-canonry, where they steer image generation. Nothing generates a colour: the library decides
-which of a designed set each part of the frame gets. A scheme is a colour that dominates, one
-supporting it, and an accent used sparingly, which is a set of decisions no offset table encodes.
-
-Each scheme is tagged `hue-anchored`, `dark-dominant`, `high-contrast`, or `natural`, and a theme's
-colour policy selects on that: a complementary policy draws high-contrast pairs, a curated policy
-draws hue-anchored schemes, and an album-palette policy draws dark-dominant ones so artwork reads
-against them.
-
-Each material branch takes one of the scheme's colours, in the order the scheme itself leads with, and
-the most chromatic is held back for the last branch — which is how "accents sparingly" survives
-contact with a renderer. Within a branch, luminance runs a three-stop ramp between the scheme's own
-dark and light ends, shared across every branch so separately coloured branches read as one
-composition. The dark end is pulled down to near-black while keeping its hue, since a frame that is
-mostly unlit needs the unlit part to be dark *in the scheme*. The light end is the scheme's brightest
-**coloured** swatch rather than its brightest: several carry an ivory as paper, and taking that sends
-every lit pixel toward white.
-
-Material that already carries colour is pulled toward its branch colour in proportion to how much
-chroma it has, rather than being excluded from grading — continuous, with no threshold to cross
-mid-gradient.
-
-The scheme drifts by walking its own colours, crossfading each branch from one to the next, rather
-than by rotating hue: rotating a designed palette destroys the relationships that made it designed.
-Grading itself is not a hard-coded feature mapping — the compositor declares parameters in
-`core/composite-grade.ts` and binds them through the same signal shapes, modes, and envelope
-dynamics as any plugin, so hue drift is a rate binding, exposure lifts on a transient, and
-saturation follows intensity.
-
-Every modal opening, track change, explicit **New scene**, and full scene mutation selects from fresh
-entropy. Tracks do not map to repeatable scenes, and diagnostics do not expose a reproduction control.
-
-## Assets
-
-Album art and masks are synthesis material. Art can drive palette, edges, displacement, particles, or
-nothing at all; a mask can drive containment, collision, stencilling, or distortion with no particle
-system present. A plugin requiring an asset stays inactive until it loads.
-
-Scene assembly treats a loaded asset as a producer, so a plugin whose required input only an asset
-can satisfy — every mask field, since no plugin outputs a mask texture — is selectable rather than
-judged unsatisfiable.
-
-A mask becomes a signed distance field once and everything else reads it. Its boundary gradient is a
-collision field, which is both the surface a simulator reflects particles from and one of the vectors
-the composite drags the accumulated image along, so the same mask shapes physics and motion at once.
-Two masks combine through the router's union, intersection, and subtraction. Every mask field's
-routing parameters are audio-bound, so a silhouette breathes rather than holding one fixed cut.
+Asset ports resolve the current host texture by id. Loading a texture leaves the graph and
+its clocks intact. Verdigris draws the stone while the tree is loading. If a mask is missing,
+its sampler stays transparent. Album artwork remains available for editing and imported graphs.
 
 Masks live in `frontend/public/masks/` with a manifest, generated by the `mask` asset type in
 `illuminator` from the pack at `assets/visualizer-masks/`. See
@@ -287,8 +235,9 @@ Masks live in `frontend/public/masks/` with a manifest, generated by the `mask` 
 
 The performance controller takes frame time and HLS forward-buffer length. A stall or starved buffer
 suspends rendering immediately rather than waiting out a frame counter; recovery is slower than
-degradation. At reduced levels the scene grammar itself gets cheaper, particle counts fall, field
-resolution drops, and a plugin holding frame history keeps less of it. See
+degradation. At reduced levels, the same graph renders at lower resolution, particle and strand counts
+fall, and expensive supporting material can drop out. Filament keeps the ribbon when dust is
+suppressed. See
 [ADR-0004](./adr/0004-visualizer-playback-supremacy.md).
 
 Every failure mode resolves to a fallback tier: full graph, reduced graph, simple waveform, static
@@ -299,6 +248,12 @@ leaves something moving. Playback continues regardless of what the visualizer is
 Rendering stops when the page is hidden.
 
 ## Verification
+
+Run `node harness/run.mjs --compositions --output /tmp/tsonu-frames` from `frontend/` with
+Chromium installed in the Playwright cache. This draws both passages of each composition
+and its lowest active quality setting with a synthetic feature bus. It checks shader and GL
+errors, flat frames, exact pause, continuity of integrated parameters, capture and release.
+Inspect the PNGs and listen in the Lab to judge the artistic result.
 
 `make ci` runs the visualizer's unit tests in the Node environment. `acceptance.test.ts` asserts the
 specification's section 26 criteria, one test per criterion.

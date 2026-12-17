@@ -176,7 +176,7 @@ export interface SceneMeasurement {
  * animates from `uTime`, which is not the question — the question is what the scene does with audio
  * that moves.
  */
-function featuresAt(rawTime: number, periodSeconds = 0): AudioFeatureBus {
+export function featuresAt(rawTime: number, periodSeconds = 0): AudioFeatureBus {
     // Wrapped, so the whole bus repeats exactly.
     //
     // This is what makes path dependence measurable. With the input exactly periodic, any difference

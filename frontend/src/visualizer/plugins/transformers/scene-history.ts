@@ -45,6 +45,10 @@ vec2 rotateAroundCentre(vec2 uv, float angle) {
 }
 
 void main() {
+    if (uDelta <= 0.0) {
+        fragColor = texelFetch(uSource, ivec2(gl_FragCoord.xy), 0);
+        return;
+    }
     float delta = max(uDelta, 0.0);
     float stepSize = uStrength * delta;
     vec2 source = vUv;

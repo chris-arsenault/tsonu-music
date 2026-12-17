@@ -16,7 +16,6 @@ import {
     type Crossfade,
     type VisualLayer,
 } from '../core/layers';
-import { COMPOSITE_BINDINGS, COMPOSITE_PARAMETERS } from '../core/composite-grade';
 import {
     buildScenePalette,
     driftPalette,
@@ -38,11 +37,11 @@ import type { AudioFeatureBus } from '../core/features';
 import type { PlaybackClock } from '../core/clock';
 import type { QualityProfile } from '../core/performance';
 import type { DiagnosticsControls } from '../core/diagnostics';
-import { buildFirstViableScene, settleScene, variedThemeOrder } from '../core/scene-builder';
 import { graphCycles } from '../core/loop-gain';
 import { planTargets } from '../core/render-plan';
-import { distributeReactivity } from '../core/audio-mapping';
-import { createRng, freshSceneEntropy, instanceSeed, type Rng } from '../core/random';
+import { freshSceneEntropy, instanceSeed } from '../core/random';
+import { selectComposition } from '../core/programme';
+import { COMPOSITIONS } from '../plugins/compositions';
 import {
     resolveAuthoredScene,
     type AuthoredProblem,
@@ -50,19 +49,10 @@ import {
     type ResolvedKernel,
 } from '../core/authored-scene';
 import { selectKernelInputs } from '../core/kernel-inputs';
-import { captureScene } from '../core/scene-capture';
 import { applyLayerOverrides, type LayerOverride } from '../core/layers';
 import { setParameter } from '../core/authored-scene-edit';
-import {
-    decideMutation,
-    pickReplacement,
-    type ActivePluginRecord,
-    type MutationKind,
-    type MutationPolicy,
-    type SchedulerContext,
-} from '../core/scheduler';
 import type { VisualPluginDefinition } from '../core/plugin';
-import { assetResourceId, type AssetResource } from '../core/wiring';
+import { assetResourceId } from '../core/wiring';
 import { createM1Registry } from '../plugins/registry';
 import { satisfiableThemes } from '../plugins/themes';
 import { PRESENT_SHADER, PRESENT_SHADER_ID } from '../plugins/postprocess/tone-mapper';
@@ -92,7 +82,7 @@ export interface Renderer {
      */
     setAuthoredScene(document: AuthoredScene): AuthoredProblem[];
     /** Hands the scene back to the scheduler, starting a fresh one. */
-    clearAuthoredScene(profile: QualityProfile): boolean;
+    clearAuthoredScene(): boolean;
     /** The document in control, or undefined when the scheduler has the scene. */
     authoredScene(): AuthoredScene | undefined;
     /** Freezes whatever is currently rendering into an editable document. */
@@ -116,10 +106,10 @@ export interface Renderer {
     setNodeParameter(nodeId: string, parameter: string, value: number): boolean;
     /** Replaces what drives one live instance's parameters. No teardown. */
     setNodeBindings(nodeId: string, bindings: readonly ParameterBinding[]): boolean;
-    /** Rebuilds the current scene against changed assets or quality constraints. */
-    rebuildCurrent(profile: QualityProfile): boolean;
-    /** Discards the current scene and selects a fresh random one. */
-    newScene(profile: QualityProfile): boolean;
+    /** Select a fresh performance, optionally of a specific composition in the Lab. */
+    newScene(compositionId?: string): boolean;
+    minimumSeconds(): number;
+    playAnswer(): boolean;
     /** Replaces the resolvable asset set. Takes effect on the next rebuild. */
     setAssets(ids: readonly string[]): void;
     /** Uploads a loaded asset image so the graph can bind it. */
@@ -142,14 +132,6 @@ export interface Renderer {
     renderSize(): { width: number; height: number };
     estimatedTextureBytes(): number;
     themeId(): string;
-    /**
-     * Applies one mutation (spec section 17). Returns what actually happened, which may be less than
-     * asked for when no replacement is available.
-     */
-    mutate(profile: QualityProfile, playbackTime: number): MutationKind | 'none';
-    /** Plugin ids active long enough to be replaced, with their instance ids. */
-    activeRecords(): ActivePluginRecord[];
-    mutationPolicy(): MutationPolicy;
     /** Layers the compositor is blending, for the diagnostics overlay. */
     layerCount(): number;
     /** Visible material producers participating before final post-processing. */
@@ -178,6 +160,8 @@ export type RendererResult =
     | { ok: false; failure: RendererFailure; detail?: string };
 
 export interface RendererOptions {
+    compositionId?: string;
+    entropy?: string;
     profile: QualityProfile;
     /**
      * Asset ids currently resolvable, for plugins declaring `requiredAssets`. An empty list is normal
@@ -200,43 +184,14 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     const registry = createM1Registry();
     const categories = new Set(registry.all().map((definition) => definition.category));
     const themes = satisfiableThemes(categories);
-    const deviceCapabilities = ['float-textures', 'webgl2'];
-
     let assetIds: readonly string[] = options.assets ?? [];
-    let assetResources: readonly AssetResource[] = [];
-
-    function buildFromEntropy(entropy: string, profile: QualityProfile) {
-        // A fixed fallback order made the first viable family win every track. Shuffle from the fresh
-        // scene entropy so geometric, organic, collision, and image families all get a chance.
-        const themeOrder = variedThemeOrder(entropy, themes);
-        return buildFirstViableScene(
-            entropy,
-            themeOrder,
-            {
-                available: registry.all(),
-                assets: assetIds,
-                assetResources,
-                capabilities: deviceCapabilities,
-                history: {},
-                playbackTime: 0,
-            },
-            profile,
-        );
-    }
-
-    function buildFresh(profile: QualityProfile) {
-        return buildFromEntropy(freshSceneEntropy(), profile);
-    }
-
-    // A `buildFreshBranch` stood here: a full scene build with fresh entropy, called by the branch
-    // mutation. Fresh entropy redraws the family, the plugin set, the wiring and the palette, so
-    // "replace a branch" discarded the entire image. It is gone; branch mutation now swaps a
-    // connected group of plugins in place.
-
-    const initial = buildFresh(options.profile);
+    const entropy = options.entropy ?? freshSceneEntropy();
+    let selection = selectComposition(COMPOSITIONS, entropy, undefined, options.compositionId);
+    let document = selection.composition.score(entropy);
+    const initial = resolveAuthoredScene(document, registry, { requireSceneState: true });
     if (!initial.ok) {
         device.dispose();
-        return { ok: false, failure: 'invalid-scene', detail: initial.failure.detail };
+        return { ok: false, failure: 'invalid-scene', detail: initial.problems.map(p => p.detail).join(', ') };
     }
 
     const runtime = createRuntime(device, PRESENT_SHADER_ID);
@@ -248,10 +203,11 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         scene.graph,
         scene.bindings,
         [],
-        scene.parameterOverrides,
+        scene.parameters,
         scene.entropy,
+        scene.seeds,
     ).instances;
-    let layers = layersForGraph(scene.graph);
+    let layers = selectKernelInputs(layersForGraph(scene.graph), scene.kernel.compositeInputs);
     let crossfades: readonly Crossfade[] = [];
     runtime.setGraph(scene.graph, instances);
     let clearSceneHistory = true;
@@ -264,21 +220,21 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
      * Held here rather than inside the runtime because it belongs to the scene: a new scene draws a
      * new colour scheme, and these are the values grading it.
      */
-    let gradeParameters: Record<string, number> = { ...COMPOSITE_PARAMETERS };
+    let gradeParameters: Record<string, number> = { ...scene.kernel.gradeParameters };
     /** Authored choice for the otherwise theme/entropy-derived scheme. */
-    let paletteOverride: ResolvedKernel['palette'];
+    let paletteOverride: ResolvedKernel['palette'] = scene.kernel.palette;
     let basePalette: ScenePalette = drawPalette();
 
     /** The document in control of the graph, if any. Undefined while the scheduler owns the scene. */
-    let authored: AuthoredScene | undefined;
+    let held = false;
     /** Why the last document did not resolve. Reported rather than logged, so the editor can show it. */
     let sceneProblems: AuthoredProblem[] = [];
     /** What drives the grade. A document may replace these exactly as it replaces a plugin's. */
-    let gradeBindings: readonly ParameterBinding[] = COMPOSITE_BINDINGS;
-    let layerOverrides: Record<string, LayerOverride> | undefined;
+    let gradeBindings: readonly ParameterBinding[] = scene.kernel.gradeBindings;
+    let layerOverrides: Record<string, LayerOverride> | undefined = scene.kernel.layers;
 
-    function colourStrength(theme: typeof scene.theme): number {
-        return paletteOverride?.strength ?? theme.colorPolicy?.strength ?? 0.75;
+    function colourStrength(): number {
+        return paletteOverride?.strength ?? themes.find(t => t.id === scene.themeId)?.colorPolicy?.strength ?? 0.75;
     }
 
     /**
@@ -288,7 +244,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
      * complementary colour should not draw the same schemes as one naming a curated palette.
      */
     function paletteCharacter(): PaletteCharacter | undefined {
-        switch (scene.theme.colorPolicy?.source) {
+        switch (themes.find(t => t.id === scene.themeId)?.colorPolicy?.source) {
             case 'complementary':
                 return 'high-contrast';
             case 'curated':
@@ -307,22 +263,17 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             : undefined;
 
         if (selected) {
-            return scenePaletteFrom(selected, colourStrength(scene.theme), 4);
+            return scenePaletteFrom(selected, colourStrength(), 4);
         }
 
         return buildScenePalette(
             scene.entropy,
-            colourStrength(scene.theme),
+            colourStrength(),
             4,
             paletteCharacter(),
         );
     }
 
-    /** Redraws the scheme when the scene changes, so a new composition arrives in new colours. */
-    function refreshPalette(): void {
-        basePalette = drawPalette();
-        gradeParameters = { ...COMPOSITE_PARAMETERS };
-    }
     // Last clock seen, so a retirement triggered by a rebuild can be given real playback context.
     let lastClock: PlaybackClock = {
         trackId: null,
@@ -355,333 +306,83 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     // Bound after the capability guards above, so the closures below need no further narrowing.
     const activeDevice: Device = device;
 
-    let mutationCount = 0;
-    /** Plugins finishing their deactivation policy. Rendered until each retirement completes. */
     const retiring: { active: ActiveInstance; retirement: Retirement }[] = [];
-    /** When each instance entered the scene, so mutation can respect the minimum plugin age. */
-    const activatedAt = new Map<string, number>();
 
-    const schedulerContext = (playbackTime: number, profile: QualityProfile): SchedulerContext => ({
-        available: registry.all(),
-        theme: scene.theme,
-        assets: assetIds,
-        // Selection needs the types too, not just the ids: a plugin whose required input can only come
-        // from an asset is otherwise judged unsatisfiable and never chosen as a replacement.
-        assetResources,
-        capabilities: deviceCapabilities,
-        history: {},
-        playbackTime,
-        allowHighCost: profile.expensivePrimary,
-        allowDominant: profile.expensivePrimary,
-    });
-
-    const records = (): ActivePluginRecord[] => instances.map((entry) => ({
-        instanceId: entry.instanceId,
-        pluginId: entry.node.definition.id,
-        activationTime: activatedAt.get(entry.instanceId) ?? 0,
-    }));
-
-    /** Re-runs reactivity distribution in place. No instance is torn down. */
-    const redistribute = (rng: Rng): void => {
-        const bindings = distributeReactivity(scene.wired.nodes, rng);
-        scene = { ...scene, bindings };
-
-        for (const entry of instances) {
-            entry.bindings = bindingsFor(bindings, entry.instanceId, entry.node.definition);
-        }
-    };
-
-    /**
-     * Replaces one plugin in the current scene, keeping every other plugin's instance and state.
-     *
-     * Rebuilt through the normal wire-and-compile path so the swap is validated exactly as an assembled
-     * scene would be, and rejected rather than applied if the result does not compile.
-     */
-    /**
-     * Instances forming one branch around `instanceId`: itself and its immediate neighbours.
-     *
-     * A branch is a chain — something generates, something transforms it, something composes it — so
-     * replacing a generator without the transform reading it, or the reverse, changes half a thought.
-     * Bounded to the immediate neighbourhood because the point is that the rest of the scene keeps
-     * running: this is meant to be a part of the image changing, not the image.
-     */
-    const branchGroupFor = (instanceId: string, limit: number): string[] => {
-        const group = [instanceId];
-
-        for (const edge of scene.wired.edges) {
-            if (group.length >= limit) {
-                break;
-            }
-            if (edge.feedback) {
-                continue;
-            }
-
-            const neighbour = edge.from.instanceId === instanceId ? edge.to.instanceId
-                : edge.to.instanceId === instanceId ? edge.from.instanceId
-                : undefined;
-
-            if (neighbour && !group.includes(neighbour)) {
-                group.push(neighbour);
-            }
-        }
-
-        return group;
-    };
-
-    /**
-     * Replaces several plugins at once, keeping every instance the new set still uses.
-     *
-     * The branch mutation used to call a full scene build with fresh entropy — a different family
-     * draw, a different plugin set, a different palette, everything at once. It is weighted at nearly
-     * a third of all mutations on an eight second timer, so roughly every half minute the entire
-     * image was discarded and replaced rather than evolving. That is the wholesale jump; nothing
-     * about the old implementation was scoped to a branch except its name.
-     */
-    const swapPlugins = (
-        swaps: readonly { instanceId: string; replacementId: string }[],
-        profile: QualityProfile,
-    ): boolean => {
-        if (swaps.length === 0) {
-            return false;
-        }
-
-        const replacements = new Map<string, VisualPluginDefinition>();
-        for (const swap of swaps) {
-            const target = instances.find((entry) => entry.instanceId === swap.instanceId);
-            const replacement = registry.get(swap.replacementId);
-            if (!target || !replacement) {
-                return false;
-            }
-            replacements.set(target.node.definition.id, replacement);
-        }
-
-        const plugins = scene.plugins.map((definition) => replacements.get(definition.id) ?? definition);
-
-        // The same path the builder takes, rather than a bare `wireScene` with no rng.
-        //
-        // `wireScene` closes the scene's loop and draws its assets only when it is handed an rng, and
-        // this call passed none — so every structural mutation dropped the composed-image fold-back,
-        // reset each asset to the first entry of its manifest, and skipped the derived joins and the
-        // structural check. Weighted at 81% of mutations on a five-second timer, that undid the
-        // scene's structure within seconds of it being built, and undid it again after every
-        // subsequent mutation. Measured independently three times over: cross-node loops from ~45% of
-        // scenes to 0% after one mutation, and mask choice to the manifest's first entry in 100% of
-        // cases. Nothing reported it, because every check that would have lives in the builder.
-        const settled = settleScene(
-            plugins,
-            scene.entropy,
-            scene.theme,
-            {
-                available: registry.all(),
-                assets: assetIds,
-                assetResources,
-                capabilities: deviceCapabilities,
-                history: {},
-                playbackTime: 0,
-            },
-            schedulerContext(0, profile),
-        );
-
-        if (!settled.ok) {
-            return false;
-        }
-
-        return applyBuild({
-            ok: true,
-            scene: { ...scene, plugins: settled.plugins, wired: settled.wired, graph: settled.graph },
-        });
-    };
-
-    /**
-     * Layers for plugins still retiring, at the opacity their policy dictates.
-     *
-     * A handoff-feedback retirement raises its feedback participation as it fades, which is how a
-     * departing image is left in the feedback buffer for its replacement rather than lost.
-     */
     const retiringLayers = (): VisualLayer[] => retiring.flatMap((entry) => {
         if (!entry.active.node.definition.temporalCombine) {
             return [];
         }
-        const colour = entry.active.node.definition.outputs.find((port) => port.type === 'color-texture');
-        const resource = colour && entry.active.node.outputs[colour.name];
-        if (!resource) {
-            return [];
-        }
-
-        return [createLayer(resource, resource, {
+        const combine = entry.active.node.definition.temporalCombine;
+        const id = entry.active.node.outputs[combine.output];
+        const resource = entry.active.node.outputs[combine.displayOutput ?? combine.output];
+        return [createLayer(id, resource, {
             order: 1000,
             blendMode: 'screen',
-            opacity: retirementOpacity(entry.retirement),
+            // The paired crossfade already supplies this image's outgoing weight.
+            opacity: 1,
             feedbackParticipation: retirementFeedbackParticipation(entry.retirement),
         })];
     });
 
-    /** Swaps in a newly built scene, keeping the current one if the build failed. */
-    const applyBuild = (
-        result: ReturnType<typeof buildFromEntropy>,
-        preserveInstances = true,
-        seeds: Readonly<Record<string, number>> = {},
-        kernelInputs?: Pick<ResolvedKernel, 'compositeInputs'>,
-    ): boolean => {
-        if (!result.ok) {
-            // A failed rebuild is not a reason to stop rendering what already works.
-            console.warn('[visualizer] scene rebuild failed', result.failure.detail);
-            return false;
-        }
-
-        const previousInstances = instances;
-        const previousResourceNamespace = scene.graph.resourceNamespace;
-        scene = result.scene;
-        if (scene.graph.resourceNamespace !== previousResourceNamespace) {
-            clearSceneHistory = true;
-        }
-        // Incremental rebuilds reuse unchanged instances. A genuinely new scene recreates all of them,
-        // even when random selection happens to choose some of the same plugin ids.
-        const rebuilt = instantiate(
-            activeDevice,
-            scene.graph,
-            scene.bindings,
-            preserveInstances ? previousInstances : [],
-            scene.parameterOverrides,
-            scene.entropy,
-            seeds,
-        );
-        const departingInstances = preserveInstances ? rebuilt.retired : previousInstances;
-
-        for (const departing of departingInstances) {
-            const policy = departing.node.definition.deactivationPolicy ?? 'immediate';
-            departing.instance.deactivate({ policy, clock: lastClock });
-
-            const retirement = beginRetirement(departing.instanceId, policy);
-            if (isRetired(retirement)) {
-                // Immediate policies have nothing to finish.
-                departing.instance.destroy();
-                continue;
-            }
-
-            // Kept alive and rendering until its policy completes, so particles drain and frozen frames
-            // dissolve instead of vanishing between frames.
-            retiring.push({ active: departing, retirement });
-        }
-
-        instances = rebuilt.instances;
-
-        // Departures are forgotten before arrivals are recorded, not after.
-        //
-        // Instance ids are the definition id and an index, so a rebuild that replaces the whole
-        // graph — which is every non-preserving rebuild — routinely lands a new plugin on an id a
-        // departing one just gave up. Setting first and deleting second removed the arrival's
-        // timestamp along with the departure's, leaving it at the epoch. `ToneMapper` has an
-        // activation weight of ten and is in nearly every scene, so it drew that id constantly. The
-        // scheduler then read a one-second-old plugin as arbitrarily mature and its minimum plugin
-        // age, which exists to stop the graph churning, did nothing.
-        // A timestamp survives only where the definition and compiled outputs are unchanged: a new
-        // scene may reuse the same instance id while owning a different resource namespace.
-        const arriving = new Map(
-            instances.map((entry) => [entry.instanceId, {
-                definitionId: entry.node.definition.id,
-                outputs: entry.node.outputs,
-            }] as const),
-        );
-        for (const departing of departingInstances) {
-            const replacement = arriving.get(departing.instanceId);
-            const sameResources = replacement
-                && Object.entries(departing.node.outputs)
-                    .every(([port, resource]) => replacement.outputs[port] === resource)
-                && Object.keys(replacement.outputs).length === Object.keys(departing.node.outputs).length;
-            if (replacement?.definitionId !== departing.node.definition.id || !sameResources) {
-                activatedAt.delete(departing.instanceId);
-            }
-        }
-        for (const entry of instances) {
-            if (!activatedAt.has(entry.instanceId)) {
-                activatedAt.set(entry.instanceId, lastClock.playbackTime);
-            }
-        }
-        if (!preserveInstances) {
-            mutationCount = 0;
-        }
-
-        // Section 10: incoming branches fade up as the outgoing ones fade down.
-        //
-        // The whole subsystem existed — the type, the weighting, the advance, the completion test,
-        // and the runtime's read of the field — and the only caller of `renderFrame` never set it, so
-        // no crossfade had ever run. Transitions were handled entirely by the retirement path, which
-        // drains a plugin's own simulation but does nothing about a new branch appearing at full
-        // opacity in a single frame.
-        const departingLayers = layers;
-        layers = selectKernelInputs(layersForGraph(scene.graph), kernelInputs?.compositeInputs);
-        crossfades = crossfadesBetween(departingLayers, layers);
-        runtime.setGraph(scene.graph, instances);
-
-        if (!preserveInstances) {
-            // A genuinely new scene, so a new colour scheme. An incremental rebuild keeps the current
-            // one, or swapping one plugin would recolour everything around it.
-            refreshPalette();
-        }
-
-        return true;
-    };
-
-    /**
-     * Puts a document in control, or reports why it cannot be.
-     *
-     * Goes through `applyBuild` like everything else, so instance reuse, retirement policies and
-     * crossfades all behave as they do for a scheduler rebuild: editing one edge keeps the particle
-     * state and feedback buffers of every node the edit did not touch. A document that does not
-     * resolve leaves the current scene rendering, because a half-drawn graph is the normal state of a
-     * graph being drawn and is no reason to blank the screen.
-     */
-    const applyAuthored = (document: AuthoredScene): AuthoredProblem[] => {
-        const resolved = resolveAuthoredScene(document, registry, { requireSceneState: true });
+    // Both scheduled and held documents take this path. A rejected edit leaves the last
+    // good graph, its controls and the current scheduler position untouched.
+    function applyDocument(next: AuthoredScene, hold: boolean): boolean {
+        const resolved = resolveAuthoredScene(next, registry, { requireSceneState: true });
         if (!resolved.ok) {
             sceneProblems = resolved.problems;
-            return resolved.problems;
+            return false;
         }
-
         const built = resolved.scene;
-        const theme = themes.find((candidate) => candidate.id === built.themeId) ?? scene.theme;
-        const definitions = [...new Map(
-            built.nodes.map((node) => [node.definition.id, node.definition] as const),
-        ).values()];
+        const changed = scene.graph.resourceNamespace !== built.graph.resourceNamespace;
+        const rebuilt = instantiate(
+            activeDevice, built.graph, built.bindings, instances, built.parameters,
+            built.entropy, built.seeds, scene.parameters,
+        );
 
-        const entropyChanged = built.entropy !== scene.entropy;
-        const paletteChanged = built.kernel.palette?.id !== paletteOverride?.id
-            || built.kernel.palette?.strength !== paletteOverride?.strength;
-        const applied = applyBuild({
-            ok: true,
-            scene: {
-                entropy: built.entropy,
-                theme,
-                plugins: definitions,
-                wired: built.wired,
-                graph: built.graph,
-                bindings: built.bindings,
-                parameterOverrides: built.parameters,
-            },
-        }, true, built.seeds, built.kernel);
-
-        if (!applied) {
-            return sceneProblems;
+        // One outgoing graph at most, including when New scene is pressed repeatedly
+        // while paused. An in-place edit must never draw over a replacement's targets.
+        if (changed) {
+            for (const entry of retiring) entry.active.instance.destroy();
+            retiring.length = 0;
+        }
+        for (const departing of rebuilt.retired) {
+            const policy = departing.node.definition.deactivationPolicy ?? 'immediate';
+            departing.instance.deactivate({ policy, clock: lastClock });
+            const retirement = beginRetirement(departing.instanceId, policy);
+            if (changed && !isRetired(retirement) && lastClock.state === 'playing') {
+                retiring.push({ active: departing, retirement });
+            } else {
+                departing.instance.destroy();
+            }
         }
 
-        authored = document;
+        const previousLayers = layers;
+        instances = rebuilt.instances;
+        scene = built;
+        document = next;
+        held = hold;
         sceneProblems = [];
-        paletteOverride = built.kernel.palette;
-
-        // A different document is a different scene, so it draws its own scheme — from its own
-        // entropy, which is why the entropy is in the document at all. Re-applying the same one after
-        // an edit leaves the palette and the grade's smoothing exactly where they were.
-        if (entropyChanged || paletteChanged) {
-            refreshPalette();
+        layers = selectKernelInputs(layersForGraph(scene.graph), scene.kernel.compositeInputs);
+        if (changed) {
+            crossfades = retiring.length ? crossfadesBetween(previousLayers, layers) : [];
+            clearSceneHistory = true;
         }
+        runtime.setGraph(scene.graph, instances);
+        paletteOverride = scene.kernel.palette;
+        basePalette = drawPalette();
+        gradeParameters = { ...scene.kernel.gradeParameters };
+        gradeBindings = scene.kernel.gradeBindings;
+        layerOverrides = scene.kernel.layers;
+        return true;
+    }
 
-        gradeParameters = { ...built.kernel.gradeParameters };
-        gradeBindings = built.kernel.gradeBindings;
-        layerOverrides = built.kernel.layers;
-
-        return [];
-    };
+    function play(compositionId?: string): boolean {
+        const token = freshSceneEntropy();
+        const next = selectComposition(COMPOSITIONS, token, selection, compositionId);
+        if (!applyDocument(next.composition.score(token), false)) return false;
+        selection = next;
+        return true;
+    }
 
     return {
         ok: true,
@@ -709,9 +410,11 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
                 // Frozen-aware, so a retirement holds mid-drain while the track is paused rather than
                 // completing invisibly.
+                // Keep the outgoing graph visible until incoming programs have linked.
+                const fadeDelta = device.pendingShaderCount() ? 0 : frame.deltaSeconds;
                 for (let index = retiring.length - 1; index >= 0; index -= 1) {
                     const entry = retiring[index];
-                    entry.retirement = advanceRetirement(entry.retirement, frame.deltaSeconds);
+                    entry.retirement = advanceRetirement(entry.retirement, fadeDelta);
 
                     if (isRetired(entry.retirement)) {
                         entry.active.instance.destroy();
@@ -729,7 +432,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 // A frozen clock passes zero delta, so a transition holds mid-fade rather than
                 // completing while paused.
                 crossfades = crossfades
-                    .map((crossfade) => advanceCrossfade(crossfade, frame.deltaSeconds))
+                    .map((crossfade) => advanceCrossfade(crossfade, fadeDelta))
                     .filter((crossfade) => !isCrossfadeComplete(crossfade));
 
                 // The compositor's parameters advance exactly as a plugin instance's do: bindings
@@ -767,6 +470,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     clearHistory: frame.clearTransients || clearSceneHistory,
                     clearTransients: frame.clearTransients,
                     controls: frame.controls,
+                    muted: scene.muted,
                     profile: frame.profile,
                     retiring: retiring.map((entry) => ({
                         active: entry.active,
@@ -786,25 +490,28 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             },
 
             setAuthoredScene(document) {
-                return applyAuthored(document);
+                applyDocument(document, true);
+                return sceneProblems;
             },
 
-            clearAuthoredScene(profile) {
-                authored = undefined;
-                sceneProblems = [];
-                gradeBindings = COMPOSITE_BINDINGS;
-                paletteOverride = undefined;
-                layerOverrides = undefined;
-
-                return applyBuild(buildFresh(profile), false);
+            clearAuthoredScene() {
+                return play();
             },
 
             authoredScene() {
-                return authored;
+                return held ? document : undefined;
             },
 
             captureCurrentScene() {
-                return captureScene(scene);
+                // Make inherited controls explicit so the editor can change a binding or
+                // export the graph without losing its grade, positions or pinned seeds.
+                return {
+                    ...document,
+                    nodes: document.nodes.map(node => ({
+                        ...node, seed: scene.seeds[node.id], parameters: { ...scene.parameters[node.id] },
+                        bindings: [...(scene.bindings.find(b => b.instanceId === node.id)?.bindings ?? [])],
+                    })),
+                };
             },
 
             sceneProblems() {
@@ -829,16 +536,13 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 entry.parameters = { ...entry.parameters, [parameter]: value };
                 scene = {
                     ...scene,
-                    parameterOverrides: {
-                        ...scene.parameterOverrides,
-                        [nodeId]: { ...scene.parameterOverrides[nodeId], [parameter]: value },
+                    parameters: {
+                        ...scene.parameters,
+                        [nodeId]: { ...scene.parameters[nodeId], [parameter]: value },
                     },
                 };
 
-                if (authored) {
-                    authored = setParameter(authored, nodeId, parameter, value);
-                }
-
+                document = setParameter(document, nodeId, parameter, value);
                 return true;
             },
 
@@ -859,34 +563,25 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     )),
                 };
 
-                if (authored) {
-                    authored = {
-                        ...authored,
-                        nodes: authored.nodes.map((node) => (
-                            node.id === nodeId ? { ...node, bindings: next } : node
-                        )),
-                    };
-                }
-
+                document = {
+                    ...document,
+                    nodes: document.nodes.map(node => node.id === nodeId ? { ...node, bindings: next } : node),
+                };
                 return true;
             },
 
-            rebuildCurrent(profile) {
-                // A document owns the graph while it is in control; rebuilding from entropy would
-                // discard it and put the scheduler's scene back without anything having asked.
-                return authored ? applyAuthored(authored).length === 0 : applyBuild(buildFromEntropy(scene.entropy, profile));
+            newScene(compositionId) {
+                return !held && play(compositionId);
             },
 
-            newScene(profile) {
-                return authored ? false : applyBuild(buildFresh(profile), false);
+            minimumSeconds() {
+                return selection.composition.minimumSeconds;
             },
 
-            activeRecords() {
-                return records();
-            },
-
-            mutationPolicy() {
-                return scene.theme.mutationPolicy;
+            playAnswer() {
+                // Same entropy, same node identities. Integrators, particles, terrain
+                // and history continue from the frame the accent landed on.
+                return !held && applyDocument(selection.composition.score(scene.entropy, 'answer'), false);
             },
 
             layerCount() {
@@ -894,7 +589,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             },
 
             materialBranchCount() {
-                return scene.plugins.filter((definition) =>
+                return scene.nodes.filter(({ definition }) =>
                     definition.category !== 'postprocess'
                     && definition.outputs.some((port) => port.type === 'color-texture')).length;
             },
@@ -907,79 +602,13 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             },
 
             loopGains() {
-                return graphCycles(scene.wired.nodes, scene.wired.edges, scene.parameterOverrides)
+                // An authored constant or narrower range replaces the plugin's default
+                // binding. Report the ceiling of the feedback loop actually in play.
+                const nodes = instances.map(({ node, bindings }) => ({
+                    ...node, definition: { ...node.definition, defaultBindings: bindings && [...bindings] },
+                }));
+                return graphCycles(nodes, scene.wired.edges, scene.parameters)
                     .map((cycle) => cycle.gain);
-            },
-
-            mutate(profile, playbackTime) {
-                const policy = scene.theme.mutationPolicy;
-                // Stable only for this active scene, so incremental choices remain coherent.
-                const rng = createRng(`${scene.entropy}:mutation:${mutationCount}`);
-                mutationCount += 1;
-
-                const decision = decideMutation(rng, records(), schedulerContext(playbackTime, profile), policy);
-
-                switch (decision.kind) {
-                    case 'scene':
-                        // Rare by design: this is the one that discards accumulated state.
-                        return applyBuild(buildFresh(profile), false)
-                            ? 'scene'
-                            : 'none';
-
-                    case 'branch': {
-                        // One connected group of plugins, replaced together. Everything else in the
-                        // scene keeps its instance, and therefore its simulation state, its feedback
-                        // buffer, and its accumulated image.
-                        if (!decision.targetInstanceId) {
-                            return 'none';
-                        }
-
-                        const group = branchGroupFor(decision.targetInstanceId, 3);
-                        const context = schedulerContext(playbackTime, profile);
-                        const active = records();
-
-                        const swaps = group.flatMap((instanceId) => {
-                            const instance = instances.find((entry) => entry.instanceId === instanceId);
-                            const current = instance && registry.get(instance.node.definition.id);
-                            const replacement = pickReplacement(rng, current, active, context);
-
-                            return replacement ? [{ instanceId, replacementId: replacement.id }] : [];
-                        });
-
-                        // Shrinking the group until one wires, rather than abandoning the mutation.
-                        //
-                        // Several simultaneous swaps are more likely to leave some port unsatisfiable
-                        // than one is, and giving up on the whole change when that happens wastes the
-                        // interval — measured, every branch mutation was falling back to a single
-                        // plugin changing, because the three-way attempt failed and nothing was tried
-                        // in between.
-                        for (let size = swaps.length; size >= 1; size -= 1) {
-                            if (swapPlugins(swaps.slice(0, size), profile)) {
-                                return 'branch';
-                            }
-                        }
-
-                        return 'none';
-                    }
-
-                    case 'plugin': {
-                        if (!decision.targetInstanceId || !decision.replacement) {
-                            return 'none';
-                        }
-
-                        const swapped = swapPlugins([{
-                            instanceId: decision.targetInstanceId,
-                            replacementId: decision.replacement.id,
-                        }], profile);
-                        return swapped ? decision.kind : 'none';
-                    }
-
-                    case 'parameter':
-                        // Redistributes which feature drives which parameter. Nothing is torn down, so
-                        // every simulator and feedback buffer keeps running.
-                        redistribute(rng);
-                        return 'parameter';
-                }
             },
 
             setAssets(ids) {
@@ -990,28 +619,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 const resource = assetResourceId(assetId);
                 device.uploadAssetTexture(resource, image);
 
-                // Album art enters as colour; a mask enters as a mask texture, which is also accepted by
-                // anything wanting a distance field's single channel.
-                const type = kind === 'mask' ? 'mask-texture' : 'color-texture';
-                if (!assetResources.some((entry) => entry.resource === resource)) {
-                    assetResources = [...assetResources, { resource, type }];
-                }
-
-                // The artwork also enters as a stencil. Typed only as colour it could never reach a
-                // mask port — `mask-texture` admits masks and distance fields, so every stencil in
-                // every scene was one of the twenty-six bundled shapes and the reported "the only
-                // stencil is ever the tree of life" was structural. A mask consumer reads a single
-                // channel, which for artwork is its red channel: a real per-track shape. Favored,
-                // so the one asset the current track supplies outweighs any single bundled mask.
+                // The same uploaded artwork may also feed a mask port in an edited graph.
                 if (kind === 'album-art') {
-                    const stencil = assetResourceId(`${assetId}#stencil`);
-                    device.uploadAssetTexture(stencil, image);
-                    if (!assetResources.some((entry) => entry.resource === stencil)) {
-                        assetResources = [
-                            ...assetResources,
-                            { resource: stencil, type: 'mask-texture', favored: true },
-                        ];
-                    }
+                    device.uploadAssetTexture(assetResourceId(`${assetId}#stencil`), image);
                 }
             },
 
@@ -1020,7 +630,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             },
 
             activePluginIds() {
-                return scene.plugins.map((definition) => definition.id);
+                return scene.nodes.map(node => node.definition.id);
             },
 
             activeInstanceIds() {
@@ -1067,7 +677,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             },
 
             themeId() {
-                return scene.theme.id;
+                return held ? scene.themeId ?? 'custom' : selection.composition.id;
             },
 
             resize() {
@@ -1107,6 +717,7 @@ function instantiate(
     sceneEntropy = '',
     /** Identities the document has pinned. Anything absent is derived from the scene entropy. */
     seeds: Readonly<Record<string, number>> = {},
+    previousParameters: Record<string, Record<string, number>> = {},
 ): { instances: ActiveInstance[]; retired: ActiveInstance[] } {
     const reusable = new Map(previous.map((entry) => [entry.instanceId, entry]));
     const kept = new Set<string>();
@@ -1117,14 +728,21 @@ function instantiate(
 
         if (
             existing
+            && existing.seed === seeds[node.instanceId]
             && existing.node.definition.id === definition.id
             && Object.entries(node.outputs).every(([port, resource]) => existing.node.outputs[port] === resource)
             && Object.keys(existing.node.outputs).length === Object.keys(node.outputs).length
         ) {
             kept.add(node.instanceId);
-            // Carries state and smoothed parameters across; only the graph position is refreshed.
+            // An unrelated edit preserves smoothing. A changed knob (including an
+            // imported document with the same entropy) must reach the live instance.
+            const parameters = { ...existing.parameters };
+            for (const [name, value] of Object.entries(overrides[node.instanceId] ?? {})) {
+                if (previousParameters[node.instanceId]?.[name] !== value) parameters[name] = value;
+            }
             return {
                 ...existing,
+                parameters,
                 node,
                 bindings: bindingsFor(bindings, node.instanceId, definition),
             };
@@ -1174,8 +792,7 @@ function createInstance(
             instance,
             node,
             parameters: { ...(definition.parameters ?? {}), ...overrides },
-            // The scheduler's redistributed bindings, so reactivity is spread rather than every plugin
-            // reading the feature its author happened to pick.
+            // Keep each instance's authored musical role, even when a plugin is used twice.
             bindings: bindingsFor(bindings, node.instanceId, definition),
         };
     }

@@ -1,5 +1,12 @@
 # Modular WebGL Music Visualizer
 
+> **Playback amendment, 2026-12-17.** [ADR-0020](./adr/0020-visualizer-authored-programme.md)
+> governs scheduled playback. The player selects complete authored graphs and cues their second
+> passages from the music. The automatic grammar, theme selection, free structural mutation and
+> binding distribution described below remain available for generator experiments. In section
+> 23, only a document held by the Lab editor pins full quality and suspends the schedule.
+> See the [current visualizer guide](./visualizer.md) for the running system.
+
 ## 1. Objective
 
 Build a real-time WebGL music visualizer for a streaming website, inspired by the compositional behavior of classic Winamp visualizers, G-Force, MilkDrop, Hydra, and modular node-based visual systems.

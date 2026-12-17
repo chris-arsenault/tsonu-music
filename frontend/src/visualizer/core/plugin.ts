@@ -43,7 +43,9 @@ export type PortType =
 
 /** CPU values passed synchronously through the graph instead of allocated as render targets. */
 export function isValuePortType(type: PortType): boolean {
-    return type === 'particle-emitter'
+    return type === 'geometry'
+        || type === 'event-stream'
+        || type === 'particle-emitter'
         || type === 'particle-force'
         || type === 'particle-collider'
         || type === 'particle-state';
@@ -208,6 +210,9 @@ export type DeactivationPolicy =
     | 'handoff-feedback';
 
 export interface FrameContext {
+    /** Drop short-lived simulation events at a playback discontinuity. */
+    clearTransients?: boolean;
+    reducedMotion?: boolean;
     clock: PlaybackClock;
     features: AudioFeatureBus;
     /** Zero while the clock is frozen, so a plugin that integrates it stops advancing. */

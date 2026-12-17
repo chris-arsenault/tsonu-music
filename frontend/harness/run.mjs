@@ -6,10 +6,11 @@
  * binary and a Vite server, both of which are already here.
  *
  *   node harness/run.mjs --scenes 8 --seconds 12
+ *   node harness/run.mjs --compositions --output /tmp/visualizer
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -76,8 +77,8 @@ const fixtures = process.argv.includes('--fixtures');
 const fpsList = argument('fps', '60,30').split(',').map((entry) => entry.trim()).filter(Boolean);
 
 const server = spawn(
-    'npx',
-    ['vite', '--config', 'harness/vite.config.ts'],
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', '--config', 'harness/vite.config.ts'],
     { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'] },
 );
 
@@ -132,7 +133,22 @@ function dumpPage(url) {
 try {
     await waitForServer(`http://127.0.0.1:${HARNESS_PORT}/`);
 
-    if (fixtures) {
+    if (process.argv.includes('--compositions')) {
+        const url = `http://127.0.0.1:${HARNESS_PORT}/?mode=compositions&width=${width}&height=${height}`
+            + `&prefix=${encodeURIComponent(prefix)}`;
+        const reports = JSON.parse(dumpPage(url));
+        if (!Array.isArray(reports) || !reports.length) throw new Error(reports.error ?? 'Missing composition results');
+        const directory = argument('output', '');
+        if (directory) mkdirSync(directory, { recursive: true });
+        for (const { id, entropy, suppressedAtFloor, full, low, answer } of reports) {
+            if (directory) {
+                for (const [name, png] of Object.entries({ full, low, answer })) {
+                    writeFileSync(join(directory, `${id}-${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
+                }
+            }
+            console.log(JSON.stringify({ id, entropy, suppressedAtFloor }));
+        }
+    } else if (fixtures) {
         const reports = [];
         for (const fps of fpsList) {
             const url = `http://127.0.0.1:${HARNESS_PORT}/?mode=fixtures&fps=${fps}`

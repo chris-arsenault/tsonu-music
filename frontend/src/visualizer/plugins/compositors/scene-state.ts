@@ -50,6 +50,14 @@ void main() {
     fragColor = vec4(clamp(result, vec3(0.0), vec3(256.0)), max(historySample.a, sourceSample.a));
 }`;
 
+// Zero step means an exact copy. Even with decay stopped, flow's dark-region
+// fill and deposit's highlight knee would otherwise keep changing paused frames.
+const HOLD_STATE = `
+    if (uDelta <= 0.0) {
+        fragColor = texelFetch(uHistory, ivec2(gl_FragCoord.xy), 0);
+        return;
+    }`;
+
 const FLOW_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -64,6 +72,7 @@ uniform float uDelta;
 ${LUMINANCE}
 
 void main() {
+    ${HOLD_STATE}
     vec4 historySample = texture(uHistory, vUv);
     vec4 sourceSample = texture(uSource, vUv);
 
@@ -115,6 +124,7 @@ ${LUMINANCE}
 const float KNEE = 1.6;
 
 void main() {
+    ${HOLD_STATE}
     vec4 historySample = texture(uHistory, vUv);
     vec4 sourceSample = texture(uSource, vUv);
 

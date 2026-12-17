@@ -7,6 +7,7 @@
  */
 
 import { clamp01 } from './bindings';
+import { CROSSFADE_SECONDS } from './layers';
 import type { DeactivationPolicy } from './plugin';
 
 export interface Retirement {
@@ -23,7 +24,8 @@ export interface Retirement {
 /** How long each policy takes to complete. */
 export const POLICY_DURATIONS: Record<DeactivationPolicy, number> = {
     immediate: 0,
-    fade: 0.6,
+    // An image must remain available through the last frame of a paired fade.
+    fade: CROSSFADE_SECONDS,
     // Draining waits for existing particles to age out, which takes longer than a fade.
     drain: 2.5,
     'freeze-and-dissolve': 1.5,

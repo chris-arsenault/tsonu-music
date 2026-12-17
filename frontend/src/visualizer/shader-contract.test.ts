@@ -44,6 +44,7 @@ function declaresUniform(source: string, name: string): boolean {
  * exemption. Each of these is read in the plugin's `update` to shape geometry or simulation.
  */
 const CPU_SIDE_PARAMETERS: Record<string, string> = {
+    'SpectralRelief:speed': 'sets how often the spectrogram advances by a row',
     'SignalTraceSource:amplitude': 'scales the waveform when writing trace vertices',
     'SpectrumGeometrySource:gain': 'scales spectrum magnitudes when writing vertices',
     'TransientGlyphSource:scale': 'scales glyph reach when writing glyph geometry',
@@ -56,12 +57,14 @@ const CPU_SIDE_PARAMETERS: Record<string, string> = {
 /**
  * Plugins whose parameters are read by the CPU simulation rather than by a shader.
  *
- * These four publish authored data — an emitter configuration, a force, a collider — into the
- * simulator's world; none of them registers a shader at all. A per-parameter allowlist here would be
+ * These publish typed values such as forces, onset events and ribbon paths. None
+ * registers a shader at all. A per-parameter allowlist here would be
  * fifty entries restating the same fact, which is why this is by family. `ParticleRenderer` is
  * deliberately absent: it does draw, and its `brightness` reaches GL as a uniform like any other.
  */
 const CPU_VALUE_FAMILIES = new Set([
+    'OnsetTrain',
+    'RibbonPath',
     'ParticleSimulator',
     'ParticleEmitter',
     'ParticleForceField',

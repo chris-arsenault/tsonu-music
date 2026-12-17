@@ -93,6 +93,15 @@ import {
 } from './compositors/composition';
 import { SCENE_HISTORY_MODES, createSceneHistoryWarp } from './transformers/scene-history';
 import { createSceneStateCombine, SCENE_STATE_COMBINE_MODES } from './compositors/scene-state';
+import { createOnsetTrain } from './fields/onset-train';
+import { createRibbonPath } from './sources/ribbon-path';
+import { createThreadRenderer } from './sources/threads';
+import { createSpectralRelief } from './fields/spectral-relief';
+import { createEclipse } from './sources/eclipse';
+import { createHorizon } from './compositors/horizon';
+import { createRoseWindow } from './sources/rose-window';
+import { createNave } from './transformers/nave';
+import { createMarbling, createInlay } from './sources/marbling';
 
 /** Signal-derived and procedural plugins, available whether or not any asset is loaded. */
 export function m1Definitions(): VisualPluginDefinition[] {
@@ -206,6 +215,16 @@ export function allDefinitions(): VisualPluginDefinition[] {
         ...transformerDefinitions(),
         ...compositorDefinitions(),
         ...derivedStateDefinitions(),
+        createOnsetTrain(),
+        createRibbonPath(),
+        createThreadRenderer(),
+        createSpectralRelief(),
+        createEclipse(),
+        createHorizon(),
+        createRoseWindow(),
+        createNave(),
+        createMarbling(),
+        createInlay(),
     ];
 }
 

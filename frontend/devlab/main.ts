@@ -11,6 +11,7 @@ import { createDiagnosticsControls, type DiagnosticsControls } from '../src/visu
 import { collectFaults } from '../src/visualizer/core/fallback';
 import { KERNEL_STAGES } from '../src/visualizer/host/runtime';
 import GraphEditorDock from '../src/visualizer/ui/editor/GraphEditorDock';
+import { COMPOSITIONS } from '../src/visualizer/plugins/compositions';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -42,6 +43,15 @@ const editorRoot = createRoot(editorContainer);
 const ARTWORK_SRC = '/masks/elvish-star.png';
 
 const inspectSelect = document.querySelector<HTMLSelectElement>('#inspect')!;
+const composition = document.querySelector<HTMLSelectElement>('#composition')!;
+const newScene = document.querySelector<HTMLButtonElement>('#new-scene')!;
+const answer = document.querySelector<HTMLButtonElement>('#answer')!;
+composition.add(new Option('Shuffle', ''));
+composition.add(new Option('Editing graph', 'custom'));
+composition.options[1].disabled = true;
+for (const piece of COMPOSITIONS) composition.add(new Option(piece.title, piece.id));
+composition.addEventListener('change', () => handle?.newScene(composition.value || undefined));
+answer.addEventListener('click', () => handle?.playAnswer());
 
 let handle: KernelHandle | undefined;
 let artwork = false;
@@ -70,8 +80,9 @@ for (const track of TRACKS) {
  * renderer carries on. That reads as "the visualizer works and the music does nothing".
  */
 function restart(): void {
+    const held = handle?.authoredScene();
     handle?.stop();
-    controls = { ...controls, authoring: false };
+    controls = { ...controls, authoring: !!held };
 
     const track = TRACKS.find((entry) => entry.id === trackSelect.value) ?? TRACKS[0];
     if (!track) {
@@ -95,6 +106,8 @@ function restart(): void {
         onReadout: render,
     });
 
+    if (held) handle.setAuthoredScene(held);
+    else if (composition.value) handle.newScene(composition.value);
     handle.setControls(controls);
 }
 
@@ -173,14 +186,18 @@ function render(readout: KernelReadout): void {
     latestReadout = readout;
 
     const scene = readout.scene;
+    const held = !!scene?.authored;
+    composition.disabled = newScene.disabled = held || !scene;
+    answer.disabled = scene?.passage !== 'opening';
+    if (scene) composition.value = held ? 'custom' : scene.themeId;
     const rows: [string, string][] = [
         ['fps', (1000 / Math.max(readout.frameTimeMs, 1)).toFixed(0)],
         ['state', readout.clock.state + (readout.frozen ? ' (frozen)' : '')],
         ['audio', readout.contextState + (readout.flatlined ? ' flat' : '')],
         ['analysis', readout.analysisPath],
-        ['theme', scene?.themeId ?? '—'],
+        ['passage', scene?.passage === 'answer' ? 'second' : scene?.passage ?? '—'],
         ['loop gain', scene?.loopGains.length
-            ? scene.loopGains.map((gain) => gain.toFixed(2)).join(' · ')
+            ? scene.loopGains.map((gain) => gain.toFixed(3)).join(' · ')
             : '—'],
         ['layers', String(scene?.layerCount ?? 0)],
         ['branches', String(scene?.materialBranchCount ?? 0)],
@@ -229,7 +246,7 @@ function render(readout: KernelReadout): void {
     renderEditor(readout);
 }
 
-document.querySelector('#new-scene')!.addEventListener('click', () => handle?.newScene());
+newScene.addEventListener('click', () => handle?.newScene());
 
 inspectSelect.addEventListener('change', () => {
     applyControls({ ...controls, inspectResource: inspectSelect.value || undefined });
@@ -254,12 +271,16 @@ for (const [id, apply] of [
         const next = button.getAttribute('aria-pressed') !== 'true';
         button.setAttribute('aria-pressed', String(next));
         apply(next);
-        restart();
+        if (id === 'artwork') handle?.setArtwork(artwork ? ARTWORK_SRC : undefined);
+        else restart();
     });
 }
 
 trackSelect.addEventListener('change', () => {
-    restart();
+    const track = TRACKS.find(entry => entry.id === trackSelect.value);
+    if (!track || !handle) return;
+    handle.setTrack(track.id, 0);
+    player.src = track.url;
     void player.play();
 });
 

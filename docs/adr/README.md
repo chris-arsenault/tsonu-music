@@ -21,3 +21,4 @@
 | [0017](0017-visualizer-combine-operator-family.md) | The scene-state combine is an operator family with a verified energy model | Amended by [0019](0019-visualizer-structure-preserving-recirculation.md) | 2026-08-10 |
 | [0018](0018-visualizer-branch-placement-over-mixing.md) | A leftover branch becomes an argument; a mixer is what is left when it cannot | Accepted | 2026-08-12 |
 | [0019](0019-visualizer-structure-preserving-recirculation.md) | Material that recirculates is read unfiltered, and operations that destroy structure are counted | Accepted | 2026-08-13 |
+| [0020](0020-visualizer-authored-programme.md) | Schedule authored compositions | Accepted | 2026-12-17 |

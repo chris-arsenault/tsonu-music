@@ -114,7 +114,7 @@ export interface Device {
     readTarget(key: string, width: number, height: number): Float32Array | undefined;
 
     drawFullscreen(): void;
-    drawGeometry(program: Program, geometryId: string, primitive: Primitive, vertexCount: number): void;
+    drawGeometry(program: Program, geometryId: string, primitive: Primitive, vertexCount: number, instanceCount?: number): void;
 
     isLost(): boolean;
     /** Discards all GPU objects. Plugin and asset metadata is retained by the caller. */
@@ -290,7 +290,7 @@ export function createDevice(canvas: HTMLCanvasElement): Device | undefined {
         canvas,
 
         registerShader(source) {
-            if (programs.has(source.id) || lost) {
+            if (programs.has(source.id) || pending.has(source.id) || lost) {
                 return;
             }
 
@@ -666,14 +666,14 @@ export function createDevice(canvas: HTMLCanvasElement): Device | undefined {
             gl.bindVertexArray(null);
         },
 
-        drawGeometry(_program, geometryId, primitive, vertexCount) {
+        drawGeometry(_program, geometryId, primitive, vertexCount, instanceCount = 1) {
             const entry = geometries.get(geometryId);
             if (!entry || vertexCount <= 0) {
                 return;
             }
 
             gl.bindVertexArray(entry.vao);
-            gl.drawArrays(glPrimitive(gl, primitive), 0, vertexCount);
+            gl.drawArraysInstanced(glPrimitive(gl, primitive), 0, vertexCount, instanceCount);
             gl.bindVertexArray(null);
         },
 

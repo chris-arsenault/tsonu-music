@@ -613,7 +613,7 @@ export default function GraphEditorDock({
                                     type="button"
                                     className="viz-editor__action"
                                     onClick={() => handle?.newScene()}
-                                    title="Discard this composition and generate a fresh random scene"
+                                    title="Play the next composition"
                                 >
                                     New scene
                                 </button>

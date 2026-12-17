@@ -227,10 +227,14 @@ describe('catalog integrity', () => {
             const colorOutputs = new Set(definition.outputs
                 .filter((port) => port.type === 'color-texture')
                 .map((port) => `out.${port.name}`));
+            // Geometry may submit multiple batches to the same image. Each target must
+            // have been cleared in this frame before any batch can add to it.
+            const cleared = new Set<string>();
             for (const [index, pass] of passes.entries()) {
                 if (!pass.output || !colorOutputs.has(pass.output)) continue;
                 checked.push(definition.id);
-                if (pass.clear === false && (pass.blend ?? 'none') !== 'none') {
+                if (pass.clear !== false) cleared.add(pass.output);
+                if (!cleared.has(pass.output) && (pass.blend ?? 'none') !== 'none') {
                     offenders.push(`${definition.id} pass ${index} blends into an uncleared colour target`);
                 }
             }

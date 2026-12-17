@@ -9,6 +9,7 @@
 
 import {
     advanceClock,
+    playbackDelta,
     initialClock,
     isFrozen,
     type ClockEffect,
@@ -31,11 +32,7 @@ import {
     recordActivation,
     type DiagnosticsControls,
 } from '../core/diagnostics';
-import {
-    advanceMutation,
-    createMutationState,
-    type MutationKind,
-} from '../core/scheduler';
+import { advanceProgramme, startProgramme, type Passage } from '../core/programme';
 import {
     advancePerformance,
     applyReducedMotion,
@@ -85,6 +82,7 @@ export interface KernelReadout {
     };
     scene?: {
         themeId: string;
+        passage?: Passage;
         pluginIds: string[];
         instanceIds: string[];
         resourceIds: string[];
@@ -129,8 +127,8 @@ export interface KernelReadout {
 /** Controls the overlay drives. Read every frame, so a change takes effect immediately. */
 export interface KernelControlHandle {
     setControls(controls: DiagnosticsControls): void;
-    /** Discards the current composition and selects a fresh random scene. */
-    newScene(): boolean;
+    /** Start a new performance of the given composition or advance through the catalogue. */
+    newScene(compositionId?: string): boolean;
 
     /** Freezes whatever is rendering into an editable document. */
     captureScene(): AuthoredScene | undefined;
@@ -170,6 +168,8 @@ export interface KernelOptions {
 }
 
 export interface KernelHandle extends KernelControlHandle {
+    /** Audition the next passage in the Lab while keeping the current performance. */
+    playAnswer(): boolean;
     setTrack(trackId: string | null, durationSeconds: number): void;
     /** Uploads a new track's artwork. A no-op when the source has not changed. */
     setArtwork(src: string | undefined): void;
@@ -178,23 +178,6 @@ export interface KernelHandle extends KernelControlHandle {
 
 /** Default readout callbacks per second. Display only — the loop itself runs every frame. */
 const READOUT_HZ = 12;
-
-/**
- * Longest step any simulator, integrator, or decay is asked to take in one frame.
- *
- * The wall delta was passed through unbounded, and audio in a hidden tab keeps the clock playing, so
- * returning to the tab after two minutes delivered a delta of roughly a hundred and twenty seconds to
- * every `update()` in the graph. That wipes the accumulation buffer outright, and any explicit Euler
- * step launches its state to infinity in a single frame — particle drag is bound as high as 0.9, and
- * `1 - drag * delta` turns negative past about 1.1 seconds, so velocity inverts and the whole
- * ensemble collapses. One garbage collection or shader compile was enough to trigger it; deltas of
- * 1.4 seconds were observed in normal use.
- *
- * A quarter second is well beyond any frame that will actually be presented, so this changes nothing
- * during smooth playback. Time skipped past the cap is dropped rather than accumulated: a simulator
- * catching up on two minutes of physics in one frame is not a state anybody wants to arrive at.
- */
-const MAXIMUM_FRAME_SECONDS = 0.25;
 
 export function startKernel(options: KernelOptions): KernelHandle {
     const { element, onReadout } = options;
@@ -209,7 +192,9 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
     let trackId = options.trackId;
     let trackDuration = options.trackDurationSeconds;
-    emit({ kind: 'track-changed', trackId, duration: trackDuration });
+    const initial = advanceClock(clock, { kind: 'track-changed', trackId, duration: trackDuration });
+    clock = initial.clock;
+    let initialEffects = initial.effects;
     for (const event of initialMediaEvents(element)) {
         emit(event);
     }
@@ -228,11 +213,10 @@ export function startKernel(options: KernelOptions): KernelHandle {
     let renderCostMs = 0;
 
     let performance: PerformanceState = createPerformanceState();
-    let lastRebuiltGeneration = clock.generation;
+    let programme = startProgramme(clock.generation);
     let controls: DiagnosticsControls = createDiagnosticsControls();
     let activationHistory: readonly string[] = [];
-    let mutation = createMutationState();
-    let lastMutation: MutationKind | 'none' = 'none';
+    let lastMutation = 'none';
 
     const currentProfile = (): QualityProfile => {
         if (typeof document !== 'undefined' && document.hidden) {
@@ -324,11 +308,9 @@ export function startKernel(options: KernelOptions): KernelHandle {
         }
 
         renderer.setAssets(availableAssetIds(usableAssets));
-        renderer.rebuildCurrent(currentProfile());
     };
 
-    // Masks load asynchronously and are optional, so the scene starts without them and is rebuilt once
-    // they arrive rather than blocking the first frame on a fetch.
+    // Asset ports resolve by id as soon as an upload arrives. The graph stays intact.
     void (async () => {
         const masks = await loadMaskAssets();
         const assets: VisualAsset[] = [...masks];
@@ -363,7 +345,9 @@ export function startKernel(options: KernelOptions): KernelHandle {
         const wallDelta = lastFrameTime === 0 ? 0 : (now - lastFrameTime) / 1000;
         lastFrameTime = now;
 
-        const effects: ClockEffect[] = [];
+        const previous = clock;
+        const effects: ClockEffect[] = initialEffects;
+        initialEffects = [];
         while (queue.length > 0) {
             const transition = advanceClock(clock, queue.shift()!);
             clock = transition.clock;
@@ -372,8 +356,9 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
         // Section 6.2 and 6.3: a frozen clock advances nothing. Passing zero here is what freezes
         // smoothing, beat phase, and every simulator that will later read this delta.
+        clock = advanceClock(clock, { kind: 'time', playbackTime: element.currentTime }).clock;
         const frozen = isFrozen(clock);
-        const deltaSeconds = frozen ? 0 : Math.min(wallDelta, MAXIMUM_FRAME_SECONDS);
+        const deltaSeconds = playbackDelta(previous, clock, effects);
 
         if (tap) {
             contextState = tap.context.state;
@@ -401,7 +386,6 @@ export function startKernel(options: KernelOptions): KernelHandle {
         });
 
         const buffer = options.bufferHealth?.();
-        const previousLevel = performance.level;
         performance = advancePerformance(performance, {
             // The cost of the previous frame's render, not the interval between frames.
             //
@@ -422,46 +406,21 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
         const profile = currentProfile();
 
-        // Nothing is rebuilt or mutated while suspended, because nothing renders while suspended.
-        //
-        // `renderFrame` returns before the retirement drain when the profile is suspended, but the
-        // mutation timer below kept running and kept pushing entries onto the retiring list that were
-        // never advanced and never destroyed. The rebuild test fed it: the suspended profile is the
-        // ladder's last rung and declares a reduced grammar, so comparing it against the previous
-        // *level* reported a grammar change on every frame the page was hidden, rebuilding the entire
-        // scene each time.
         if (renderer && !profile.suspended) {
-            // A track change reseeds the scene (section 6.4). A quality step that changes the grammar
-            // rebuilds too, since the scene has to be assembled within the new budget. Freezing
-            // mutations suppresses both, so a scene can be studied without shifting underneath.
-            const grammarChanged = profileFor(previousLevel).reducedGrammar !== profile.reducedGrammar;
-            const trackChanged = clock.generation !== lastRebuiltGeneration;
-            const shouldRebuild = trackChanged || grammarChanged;
-
-            // A document owns the graph while it is in control, so a track change reseeds the clock
-            // and the audio and leaves the scene exactly where it is.
-            if (shouldRebuild && !controls.freezeMutations && !controls.authoring) {
-                lastRebuiltGeneration = clock.generation;
-                const rebuilt = trackChanged
-                    ? renderer.newScene(profile)
-                    : renderer.rebuildCurrent(profile);
-                if (rebuilt) {
-                    activationHistory = renderer.activeInstanceIds().reduce(
-                        (history, instanceId) => recordActivation(history, instanceId),
-                        activationHistory,
-                    );
-                }
+            // A held document owns the graph through track and quality changes. The
+            // adaptive ladder scales scheduled pieces without rewriting their wiring.
+            const step = advanceProgramme(programme, {
+                generation: clock.generation, deltaSeconds, features: features.bus,
+                held: controls.freezeMutations || controls.authoring || !!renderer.authoredScene(),
+                reducedMotion: profile.reducedMotion, minimumSeconds: renderer.minimumSeconds(),
+            });
+            programme = step.state;
+            if (step.cue === 'answer' && renderer.playAnswer()) {
+                lastMutation = 'second passage';
             }
-
-            // Section 17: scenes evolve by mutation between track changes. The timer takes frozen-aware
-            // delta, so a paused track does not bank mutations that all fire at once on resume.
-            const step = advanceMutation(mutation, deltaSeconds, renderer.mutationPolicy());
-            mutation = step.state;
-            if (step.due && !controls.freezeMutations && !controls.authoring) {
-                lastMutation = renderer.mutate(profile, clock.playbackTime);
-                if (lastMutation !== 'none') {
-                    activationHistory = recordActivation(activationHistory, `mutate:${lastMutation}`);
-                }
+            if (step.cue === 'next' && renderer.newScene()) {
+                lastMutation = 'scene';
+                activationHistory = recordActivation(activationHistory, renderer.themeId());
             }
 
             const renderStart = globalThis.performance.now();
@@ -500,6 +459,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
                 scene: renderer
                     ? {
                         themeId: renderer.themeId(),
+                        passage: renderer.authoredScene() ? undefined : programme.passage,
                         pluginIds: renderer.activePluginIds(),
                         instanceIds: renderer.activeInstanceIds(),
                         resourceIds: renderer.resourceIds(),
@@ -537,15 +497,22 @@ export function startKernel(options: KernelOptions): KernelHandle {
             controls = next;
         },
 
-        newScene() {
-            const rebuilt = renderer?.newScene(currentProfile()) ?? false;
+        playAnswer() {
+            if (programme.passage === 'answer' || !renderer?.playAnswer()) return false;
+            programme = { ...programme, passage: 'answer' };
+            lastMutation = 'second passage';
+            return true;
+        },
+
+        newScene(compositionId) {
+            const rebuilt = renderer?.newScene(compositionId) ?? false;
             if (rebuilt && renderer) {
                 activationHistory = renderer.activeInstanceIds().reduce<readonly string[]>(
                     (history, instanceId) => recordActivation(history, instanceId),
                     [],
                 );
                 lastMutation = 'scene';
-                mutation = createMutationState();
+                programme = startProgramme(clock.generation);
             }
             return rebuilt;
         },
@@ -563,20 +530,18 @@ export function startKernel(options: KernelOptions): KernelHandle {
             if (problems.length === 0) {
                 // The scheduler's timers are meaningless while a document is in control, and leaving
                 // them running would bank a mutation that fires the moment it is handed back.
-                mutation = createMutationState();
+                programme = startProgramme(clock.generation);
                 lastMutation = 'none';
-                lastRebuiltGeneration = clock.generation;
             }
 
             return problems;
         },
 
         clearAuthoredScene() {
-            const cleared = renderer?.clearAuthoredScene(currentProfile()) ?? false;
+            const cleared = renderer?.clearAuthoredScene() ?? false;
             if (cleared) {
-                mutation = createMutationState();
+                programme = startProgramme(clock.generation);
                 lastMutation = 'scene';
-                lastRebuiltGeneration = clock.generation;
             }
 
             return cleared;

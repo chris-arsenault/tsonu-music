@@ -75,6 +75,8 @@ export interface GeometryPass extends PassCommon {
     geometry: GeometryId;
     primitive: Primitive;
     vertexCount: number;
+    /** Draw the same vertex buffer multiple times, varying by gl_InstanceID. */
+    instanceCount?: number;
 }
 
 export type RenderPass = FullscreenPass | GeometryPass;
