@@ -105,6 +105,7 @@ export function withRetiringNodes(
 
     return {
         ...graph,
+        order: [...graph.order, ...retiring],
         resources: [
             ...graph.resources,
             ...retiring.flatMap((node) => node.definition.outputs.map((port) => ({
@@ -125,6 +126,35 @@ export function withRetiringNodes(
     };
 }
 
+/** A colour intermediate lives from its producer through its last reader.
+ * A draw may never write into its own input, so reuse only on a strictly
+ * later node. Colour outputs with no graph readers may still be layers.
+ * History, presentation and the inspector all outlive the graph traversal. */
+function transientColors(
+    graph: CompiledGraph,
+    lastRead: ReadonlyMap<ResourceId, number>,
+    retained: ReadonlySet<ResourceId | undefined>,
+): Map<ResourceId, ResourceId> {
+    const aliases = new Map<ResourceId, ResourceId>();
+    const pool: { key: ResourceId; through: number }[] = [];
+    graph.order.forEach((node, index) => {
+        for (const port of node.definition.outputs) {
+            if (port.type !== 'color-texture' || PORT_SIZING[port.name]) continue;
+            const id = node.outputs[port.name];
+            const through = lastRead.get(id);
+            if (through === undefined || through <= index || retained.has(id)) continue;
+            const free = pool.find(slot => slot.through < index);
+            if (free) {
+                aliases.set(id, free.key);
+                free.through = through;
+            } else {
+                pool.push({ key: id, through });
+            }
+        }
+    });
+    return aliases;
+}
+
 export function planTargets(
     graph: CompiledGraph,
     renderWidth: number,
@@ -133,12 +163,23 @@ export function planTargets(
     frameParity: number,
     /** Simulation-resolution multiplier from the quality ladder, applied to field and buffer resources. */
     simulationScale = 1,
+    inspectResource?: ResourceId,
+    layerColors: readonly (ResourceId | undefined)[] = [],
 ): RenderPlan {
     const scale = clampScale(qualityScale);
     const width = Math.max(MINIMUM_DIMENSION, Math.round(renderWidth * scale));
     const height = Math.max(MINIMUM_DIMENSION, Math.round(renderHeight * scale));
 
     const pingPong = new Set(graph.pingPong);
+    // The catalogue publishes a second, independent pass for a transform's motion.
+    // A purely visual chain only needs those fields when a downstream node (or
+    // the Lab inspector) actually reads them. Feedback readers have two slots.
+    const lastRead = new Map<ResourceId, number>();
+    graph.order.forEach((node, i) => {
+        for (const input of Object.values(node.inputs)) lastRead.set(input, i);
+    });
+    const retained = new Set([...graph.pingPong, graph.present, inspectResource, ...layerColors]);
+    const aliases = transientColors(graph, lastRead, retained);
     const targets: TargetPlanEntry[] = [];
     const writeKeys: Record<ResourceId, string> = {};
     const readKeys: Record<ResourceId, string> = {};
@@ -151,6 +192,8 @@ export function planTargets(
         if (isValuePortType(resource.type)) {
             continue;
         }
+        if (resource.type === 'vector-field' && resource.port === 'motion'
+            && !retained.has(resource.id) && !lastRead.has(resource.id)) continue;
 
         // Sized by what the resource is for, so a field or particle buffer is not needlessly allocated at
         // full viewport resolution — and so the size is stable across frames rather than recomputed per
@@ -174,6 +217,9 @@ export function planTargets(
             targets.push({ key: targetKey(resource.id, 1), resource: resource.id, width: resourceWidth, height: resourceHeight, slot: 1 });
             writeKeys[resource.id] = targetKey(resource.id, writeSlot);
             readKeys[resource.id] = targetKey(resource.id, readSlot);
+        } else if (aliases.has(resource.id)) {
+            const key = targetKey(aliases.get(resource.id)!);
+            writeKeys[resource.id] = readKeys[resource.id] = key;
         } else {
             targets.push({ key: targetKey(resource.id), resource: resource.id, width: resourceWidth, height: resourceHeight });
             writeKeys[resource.id] = targetKey(resource.id);

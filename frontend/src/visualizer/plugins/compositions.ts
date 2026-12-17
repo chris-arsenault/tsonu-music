@@ -218,9 +218,99 @@ export function verdigris(entropy: string, passage: Passage = 'opening'): Author
     return score;
 }
 
+/** An arrangement of existing catalogue plugins. The order of the two masks matters:
+ * cut rings into veins first, then cut the whole illuminated surface into wings. */
+export function moth(entropy: string, passage: Passage = 'opening'): AuthoredScene {
+    const opening = passage === 'opening';
+    const score = composition(entropy, [
+        {
+            id: 'breath', pluginId: 'ProceduralVectorField:lattice',
+            parameters: { strength: 0.5, scale: 1.27 },
+            bindings: [
+                { parameter: 'strength', feature: 'bass', outputRange: [0.26, 0.8], attack: 0.22, release: 0.49, curve: 'linear' },
+                { parameter: 'scale', feature: 'mid', outputRange: [1.12, 1.56], attack: 0.55, release: 0.88, curve: 'linear' },
+            ],
+        },
+        {
+            id: 'scales', pluginId: 'ProceduralTextureSource:cellular',
+            parameters: { scale: 6.3, contrast: 0.61 }, bindings: [],
+        },
+        {
+            id: 'waves', pluginId: 'ProceduralTextureSource:rings',
+            parameters: { scale: 3.79, contrast: 0.11 }, bindings: [],
+        },
+        { id: 'veins', pluginId: 'MaskRouter:apply', bindings: [] },
+        {
+            id: 'tissue', pluginId: 'LayerMixer:add',
+            parameters: { sourceWeight: 0.41, overlayWeight: 0.52 },
+            bindings: [
+                { parameter: 'overlayWeight', feature: 'trebleExcite', outputRange: [0.36, 0.69], attack: 0.044, release: 0.24, curve: 'sqrt' },
+            ],
+        },
+        { id: 'wings', pluginId: 'MaskRouter:apply', bindings: [] },
+        {
+            // A faint impression outside the stencil becomes the main image.
+            // It also leaves material to draw while the masks are loading.
+            id: 'reveal', pluginId: 'LayerMixer:add',
+            parameters: { sourceWeight: 0.87, overlayWeight: 0.062 },
+            bindings: opening ? [] : [
+                { parameter: 'sourceWeight', feature: 'lowMid', outputRange: [0.43, 0.12], attack: 1.3, release: 1.3, curve: 'linear' },
+                { parameter: 'overlayWeight', feature: 'lowMid', outputRange: [0.74, 1.04], attack: 1.3, release: 1.3, curve: 'linear' },
+            ],
+        },
+        { id: 'fold', pluginId: 'DomainWarpTransform:vector', parameters: { amount: 0.75 }, bindings: [] },
+        { id: 'mirror', pluginId: 'SymmetryTransform:horizontal', bindings: [] },
+        {
+            id: 'pigment', pluginId: 'ProceduralPalette', seed: 0.18,
+            parameters: { hue: 0.24, depth: 1, spread: -0.39 },
+            bindings: [{
+                parameter: 'hue', feature: 'mid', outputRange: opening ? [0.19, 0.3] : [0.33, 0.41],
+                attack: 1.1, release: 1.72, curve: 'linear',
+            }],
+        },
+        { id: 'dye', pluginId: 'PaletteMapper', parameters: { strength: 0.985 }, bindings: [] },
+        { id: 'outline', pluginId: 'EdgeContourTransform:sobel', parameters: { strength: 0.24 }, bindings: [] },
+        {
+            id: 'relief', pluginId: 'LayerMixer:add',
+            parameters: { sourceWeight: 0.79, overlayWeight: 0.27 },
+            bindings: [
+                { parameter: 'overlayWeight', feature: 'onset', mode: 'impulse', outputRange: [0.17, 0.64], attack: 0.02, release: 0.32, curve: 'linear' },
+            ],
+        },
+        { id: 'transport', pluginId: 'SceneHistoryWarp:zoom', parameters: { strength: 0.17 }, bindings: [] },
+        {
+            id: 'memory', pluginId: 'SceneStateCombine:deposit',
+            parameters: { historyWeight: 0.003, inject: 1.14, sourceWeight: 1.04 }, bindings: [],
+        },
+    ], [
+        link('breath', 'flow', 'scales', 'field'),
+        link('waves', 'color', 'veins', 'source'),
+        link('scales', 'color', 'tissue', 'source'),
+        link('veins', 'color', 'tissue', 'overlay'),
+        link('tissue', 'color', 'wings', 'source'),
+        link('wings', 'color', 'reveal', 'source'),
+        link('tissue', 'color', 'reveal', 'overlay'),
+        link('reveal', 'color', 'fold', 'source'),
+        link('breath', 'flow', 'fold', 'field'),
+        link('fold', 'color', 'mirror', 'source'),
+        link('mirror', 'color', 'dye', 'source'),
+        link('pigment', 'palette', 'dye', 'palette'),
+        link('mirror', 'color', 'outline', 'source'),
+        link('dye', 'color', 'relief', 'source'),
+        link('outline', 'color', 'relief', 'overlay'),
+        ...trails('relief'),
+    ], 0.5);
+    score.assetBindings.push(
+        { node: 'wings', port: 'mask', resource: assetResourceId('mask:inkblot-symmetric') },
+        { node: 'veins', port: 'mask', resource: assetResourceId('mask:branch-network') },
+    );
+    return score;
+}
+
 export const COMPOSITIONS: readonly Composition[] = [
     { id: 'filament', title: 'Filament', minimumSeconds: 44, score: filament },
     { id: 'tidelands', title: 'Tidelands', minimumSeconds: 38, score: tidelands },
     { id: 'vesper', title: 'Vesper', minimumSeconds: 40, score: vesper },
     { id: 'verdigris', title: 'Verdigris', minimumSeconds: 36, score: verdigris },
+    { id: 'moth', title: 'Moth', minimumSeconds: 36, score: moth },
 ];

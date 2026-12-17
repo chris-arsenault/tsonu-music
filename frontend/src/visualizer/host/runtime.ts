@@ -211,21 +211,25 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
         deltaSeconds: number,
         reducedMotion?: boolean,
     ): void {
+        // An unconsumed motion output has no target. It must never fall through
+        // to the default framebuffer or spend a draw on an invisible field.
+        if (pass.output && !plan.writeKeys[pass.output]) return;
+        const outputResource = pass.output ?? Object.values(node.outputs)[0];
+        const outputKey = outputResource ? plan.writeKeys[outputResource] : undefined;
+        const size = plan.sizes[outputResource];
         const program = device.useProgram(pass.shader);
         if (!program) {
-            // A failed shader compilation must not take the frame down with it.
+            // While linking, leave a transparent output. A transient target may
+            // still contain pixels from a different stage earlier in this frame.
+            if (outputKey && size) device.beginPass(device.acquireTarget(outputKey, size.width, size.height), 'none', true);
             stats.skippedPasses += 1;
             return;
         }
-
-        const outputResource = pass.output ?? Object.values(node.outputs)[0];
-        const outputKey = outputResource ? plan.writeKeys[outputResource] : undefined;
 
         let target: RenderTarget | null = null;
         if (outputKey && outputResource) {
             // Sized from the plan rather than from the pass. Recomputing it here disagreed with what
             // planTargets allocated, so every scaled pass deleted and recreated its texture each frame.
-            const size = plan.sizes[outputResource] ?? { width: plan.width, height: plan.height };
             target = device.acquireTarget(outputKey, size.width, size.height);
         }
 
@@ -303,6 +307,8 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                 frame.qualityScale,
                 frameParity,
                 frame.profile?.simulationScale ?? 1,
+                frame.controls?.inspectResource,
+                frame.layers.map(layer => layer.color),
             );
             frameParity += 1;
 

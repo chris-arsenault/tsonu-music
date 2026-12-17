@@ -194,6 +194,46 @@ describe('retiring nodes in the plan', () => {
             .toEqual(['a.color', 'Old:mode#3.color']);
     });
 
+    test('a colour slot outlives its final reader and stays reserved for inspection, layers and feedback', () => {
+        const order = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => node(id, false));
+        for (let i = 1; i < order.length; i++) order[i].inputs.source = order[i - 1].outputs.color;
+        order[3].inputs.overlay = 'a.color'; // d reads a second time after b and c.
+        const scene: CompiledGraph = {
+            ...live, order, present: 'f.color',
+            resources: order.map(n => ({
+                id: n.outputs.color, producedBy: n.instanceId, port: 'color', type: 'color-texture',
+            })),
+        };
+        const plan = planTargets(scene, 800, 600, 1, 0);
+        expect(plan.targets).toHaveLength(4);
+        expect(plan.writeKeys['e.color']).toBe(plan.writeKeys['a.color']);
+        for (const n of order) {
+            for (const input of Object.values(n.inputs)) {
+                expect(plan.readKeys[input]).not.toBe(plan.writeKeys[n.outputs.color]);
+            }
+        }
+        for (const pinned of [
+            planTargets(scene, 800, 600, 1, 0, 1, 'a.color'),
+            planTargets(scene, 800, 600, 1, 0, 1, undefined, ['a.color']),
+            planTargets({ ...scene, pingPong: ['a.color'] }, 800, 600, 1, 0),
+        ]) {
+            expect(pinned.writeKeys['a.color']).not.toBe(pinned.writeKeys['e.color']);
+        }
+    });
+
+    test('motion is drawn only when wired, inspected or read as history, including during a fade', () => {
+        const id = 'a.motion';
+        const field = { id, producedBy: 'a', port: 'motion', type: 'vector-field' as const };
+        const scene = { ...live, resources: [...live.resources, field] };
+        const reader = { ...node('reader', false), inputs: { field: id } };
+        expect(planTargets(scene, 800, 600, 1, 0).writeKeys[id]).toBeUndefined();
+        expect(planTargets(scene, 800, 600, 1, 0, 1, id).writeKeys[id]).toBe(id);
+        expect(planTargets({ ...scene, order: [reader] }, 800, 600, 1, 0).writeKeys[id]).toBe(id);
+        expect(planTargets(withRetiringNodes(scene, [reader]), 800, 600, 1, 0).writeKeys[id]).toBe(id);
+        const history = planTargets({ ...scene, pingPong: [id] }, 800, 600, 1, 0);
+        expect(history.readKeys[id]).not.toBe(history.writeKeys[id]);
+    });
+
     test('a retiring feedback node keeps two slots, so it does not sample what it writes', () => {
         // Planned with one buffer, the read and write keys collapse to the same texture. The driver
         // rejects that draw, so the departing branch renders nothing for its whole retirement.

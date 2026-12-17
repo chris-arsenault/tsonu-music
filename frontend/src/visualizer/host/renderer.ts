@@ -672,7 +672,8 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 // Asking the planner rather than re-deriving the sizing keeps one implementation of
                 // it; a ping-ponged resource contributes both its slots because the planner emits
                 // both. Reported at full quality, which is what a memory ceiling should be.
-                return planTargets(scene.graph, canvas.width, canvas.height, 1, 0, 1)
+                return planTargets(scene.graph, canvas.width, canvas.height, 1, 0, 1,
+                    undefined, layers.map(layer => layer.color))
                     .targets.reduce((total, target) => total + target.width * target.height * 8, 0);
             },
 

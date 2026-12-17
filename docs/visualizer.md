@@ -19,7 +19,7 @@ Visualizer Lab so development instruments and React Flow never enter the public 
 
 ## What plays
 
-The player rotates through four authored compositions. Each is a complete, editable plugin graph.
+The player rotates through five authored compositions. Each is a complete, editable plugin graph.
 Each play gets fresh instance seeds. The scheduler covers the catalogue before repeating a piece.
 
 | Composition | Opening | Second passage | Earliest change of piece |
@@ -28,6 +28,7 @@ Each play gets fresh instance seeds. The scheduler covers the catalogue before r
 | Tidelands | A spectrogram travels from the horizon toward the viewer. Strikes ripple through a crescent above the ridges. | Low mids move the disc toward eclipse. Attacks pick out the corona. | 38 s |
 | Vesper | Bass sets the forward speed through a vaulted hall. The stained glass and its reflection respond to the same impulse. | The arches recede as the window grows toward the viewer. Bass disturbs the water. | 40 s |
 | Verdigris | One flow field shapes the marbling, a gold tree from the mask library and the returning image. | Midrange tears the gold along the current and bass reverses the travelling glint. | 36 s |
+| Moth | Light runs along veins cut from a tree mask. A bass-driven field bends the scales and the inkblot silhouette together. | The veins spread beyond the wings as the pigment shifts from violet to blue-green. | 36 s |
 
 At half the time in the table, the next onset of strength 0.42 or higher cues the second passage.
 After four seconds without that accent, the passage starts anyway. At the full time, the next such
@@ -218,7 +219,9 @@ light to that frame only.
 
 ## Colour and assets
 
-The four scores set tint and palette strength to zero and carry colour in their material shaders.
+The scores set kernel tint and palette strength to zero and carry colour inside the graph.
+Moth uses the existing procedural palette and palette mapper. A separate contour pass picks
+out the edges on attacks. The other pieces carry their colours in their material shaders.
 The editor can still apply a scheme from `core/palettes.ts`, override the grade or bind grade
 parameters to the audio. Older documents with a theme keep its palette policy.
 
@@ -237,8 +240,12 @@ The performance controller takes frame time and HLS forward-buffer length. A sta
 suspends rendering immediately rather than waiting out a frame counter; recovery is slower than
 degradation. At reduced levels, the same graph renders at lower resolution, particle and strand counts
 fall, and expensive supporting material can drop out. Filament keeps the ribbon when dust is
-suppressed. See
+suppressed. Motion passes with no readers run only when selected for inspection. See
 [ADR-0004](./adr/0004-visualizer-playback-supremacy.md).
+
+The target planner reuses a full-size intermediate colour texture after the last node
+that reads it. A pass always writes to a different texture from its inputs. History,
+presentation, active layers and the inspected resource keep dedicated storage.
 
 Every failure mode resolves to a fallback tier: full graph, reduced graph, simple waveform, static
 artwork, or empty background. The waveform tier draws on a 2D context, so losing the GL context still
