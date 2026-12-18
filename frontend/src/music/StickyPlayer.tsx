@@ -11,7 +11,7 @@ import { AiAssistedBadge } from './AiAssistedBadge';
 import { releaseTrackNoteItems, TrackNotesList } from './TrackNotes';
 
 // Lazy so the visualizer stays out of the player's own bundle.
-const VisualizerPanel = lazy(() => import('../visualizer/ui/VisualizerPanel'));
+const VisualizerPanel = lazy(() => import('olos'));
 
 export default function StickyPlayer() {
     const player = useMusicPlayer();
@@ -181,7 +181,19 @@ export default function StickyPlayer() {
                 </div>
 
                 <Suspense fallback={null}>
-                    <VisualizerPanel />
+                    {player.visualizerSupported && (
+                        <VisualizerPanel
+                            launcherClassName="bottom-player__visualizer"
+                            getAudioElement={player.getAudioElement}
+                            getBufferHealth={player.getBufferHealth}
+                            preparePlayback={player.prepareVisualizerPlayback}
+                            playbackEngine={player.playbackEngine}
+                            trackId={player.selectedTrack?.trackId ?? null}
+                            trackDurationSeconds={player.selectedTrack?.durationSeconds ?? 0}
+                            artworkSrc={player.artworkSrc}
+                            artworkAltText={player.artworkAltText}
+                        />
+                    )}
                 </Suspense>
 
                 <label className="bottom-player__quality">

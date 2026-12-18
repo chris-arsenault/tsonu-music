@@ -36,10 +36,3 @@ pnpm-debug.log*
 
 # local paste captures
 .sulion-paste/
-
-# illuminator generation output; the processed masks that ship are copied into
-# frontend/public/masks/ and committed there. Raw renders are regenerable from the pack.
-assets/*/output/
-
-# Visualizer Lab music is local test material; the Lab itself is checked in.
-frontend/devlab/audio/

@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { audioWorklet } from './vite-plugins/audio-worklet';
+import { olos } from 'olos/vite';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [audioWorklet(), react()],
+  plugins: [olos(), react()],
   server: {
     port: 3000,
     open: true,
