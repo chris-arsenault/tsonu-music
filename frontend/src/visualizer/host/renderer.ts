@@ -6,7 +6,8 @@
  * metadata rather than resetting the scene.
  */
 
-import type { Morph, Transition } from '../core/conductor';
+import { morphology, type Cycles, type Transition } from '../core/conductor';
+import { ease } from '../core/choreography';
 import type { CompiledGraph } from '../core/graph';
 import {
     advanceCrossfade,
@@ -65,7 +66,7 @@ import type { DistributedBinding } from '../core/audio-mapping';
 import type { ParameterBinding } from '../core/bindings';
 
 export interface RendererFrame {
-    morph?: Morph;
+    cycles?: Cycles;
     clock: PlaybackClock;
     features: AudioFeatureBus;
     deltaSeconds: number;
@@ -113,7 +114,7 @@ export interface Renderer {
     /** Select a fresh performance, optionally of a specific composition in the Lab. */
     newScene(compositionId?: string, transition?: Transition): boolean;
     minimumSeconds(): number;
-    playAnswer(choices?: Variation): boolean;
+    playAnswer(choices?: Variation, seconds?: number): boolean;
     variation(): Variation;
     axes(): Composition['axes'];
     vary(axis: string, value: string, passage: Passage): boolean;
@@ -218,6 +219,9 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     ).instances;
     let layers = selectKernelInputs(layersForGraph(scene.graph), scene.kernel.compositeInputs);
     let crossfades: readonly Crossfade[] = [];
+    let outgoing: { id: string; exposure: number; reason: Transition['reason'] } | undefined;
+    let passageDuration = 0;
+    let passageProgress = 1;
     runtime.setGraph(scene.graph, instances);
     let clearSceneHistory = true;
 
@@ -335,7 +339,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
     // Both scheduled and held documents take this path. A rejected edit leaves the last
     // good graph, its controls and the current scheduler position untouched.
-    function applyDocument(next: AuthoredScene, hold: boolean, transition?: Transition): boolean {
+    function applyDocument(next: AuthoredScene, hold: boolean, transition?: Transition, answerSeconds = 0): boolean {
         const resolved = resolveAuthoredScene(next, registry, { requireSceneState: true });
         if (!resolved.ok) {
             sceneProblems = resolved.problems;
@@ -368,8 +372,20 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             }
         }
 
+        passageDuration = answerSeconds;
+        passageProgress = answerSeconds > 0 ? 0 : 1;
+        if (changed) {
+            outgoing = transition ? { id: selection.composition.id, exposure: gradeParameters.exposure, reason: transition.reason } : undefined;
+        }
         const previousLayers = layers;
+        const previous = new Map(instances.map(entry => [entry.instanceId, entry]));
         instances = rebuilt.instances;
+        for (const active of instances) {
+            const prior = previous.get(active.instanceId);
+            active.opening = answerSeconds > 0 && prior && prior.instance === active.instance
+                ? { parameters: prior.parameters, bindings: prior.bindings ?? prior.node.definition.defaultBindings ?? [] }
+                : undefined;
+        }
         scene = built;
         document = next;
         held = hold;
@@ -449,6 +465,11 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     .map((crossfade) => advanceCrossfade(crossfade, fadeDelta))
                     .filter((crossfade) => !isCrossfadeComplete(crossfade));
 
+                if (passageDuration > 0) passageProgress = Math.min(1, passageProgress + fadeDelta / passageDuration);
+                if (!crossfades.length) outgoing = undefined;
+                const travel = ease(crossfades[0]?.progress ?? 1);
+                const transit = outgoing ? Math.sin(Math.PI * travel) ** 2 : 0;
+
                 if (frame.clearTransients) gestures = restingGesture;
                 const step = frame.controls ? simulationDelta(frame.controls, frame.deltaSeconds) : frame.deltaSeconds;
                 gestures = advanceGestures(
@@ -470,16 +491,19 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     0,
                 );
 
+                if (outgoing) grade.exposure = outgoing.exposure + (grade.exposure - outgoing.exposure) * travel;
                 const stats = runtime.renderFrame({
                     clock: frame.clock,
                     features,
-                    morph: frame.morph,
+                    morph: frame.cycles ? morphology(selection.composition.id, frame.cycles, transit, outgoing?.reason) : undefined,
+                    outgoingMorph: frame.cycles && outgoing ? morphology(outgoing.id, frame.cycles, transit, outgoing?.reason) : undefined,
+                    passageProgress,
                     deltaSeconds: frame.deltaSeconds,
                     qualityScale: frame.profile.renderScale,
                     renderWidth: canvas.width,
                     renderHeight: canvas.height,
                     layers: composedLayers,
-                    crossfades,
+                    crossfades: outgoing ? crossfades.map(fade => ({ ...fade, progress: ease(fade.progress) })) : crossfades,
                     // Walked along the scheme's own colours by the integrated drift, rather than
                     // hue-rotated: rotating a designed palette destroys the relationships that made
                     // it designed within a few seconds.
@@ -613,10 +637,10 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 return true;
             },
 
-            playAnswer(choices = variation) {
+            playAnswer(choices = variation, seconds = 5) {
                 // Same entropy, same node identities. Integrators, particles, terrain
                 // and history continue from the frame the accent landed on.
-                if (held || !applyDocument(selection.composition.score(scene.entropy, 'answer', choices), false)) return false;
+                if (held || !applyDocument(selection.composition.score(scene.entropy, 'answer', choices), false, undefined, seconds)) return false;
                 variation = choices;
                 return true;
             },

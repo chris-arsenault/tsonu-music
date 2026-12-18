@@ -119,7 +119,9 @@ function meters(id: string, labels: string[]) {
     });
 }
 const [harmony, texture, rhythm] = meters('#shift', ['Harmony', 'Texture', 'Rhythm']);
-const [shape, depth, dye] = meters('#cycles', ['Shape', 'Depth', 'Color']);
+const [shape, depth, dye, camera, focus, tide, light] = meters('#cycles', [
+    'Shape', 'Depth', 'Color', 'Orbit', 'Focus', 'Tide', 'Light',
+]);
 
 function showPerformance({ direction, scene, renderFailure, render, contextState, flatlined }: KernelReadout) {
     warning.textContent = renderFailure ?? render?.problems[0]
@@ -141,6 +143,10 @@ function showPerformance({ direction, scene, renderFailure, render, contextState
     shape(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.shape));
     depth(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.depth));
     dye(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.dye));
+    camera(0.5 + 0.5 * Math.sin(2 * Math.PI * cycles.orbit));
+    focus(0.5 - 0.5 * Math.cos(2 * Math.PI * cycles.focus));
+    tide(0.5 - 0.5 * Math.cos(2 * Math.PI * cycles.tide));
+    light(0.5 - 0.5 * Math.cos(2 * Math.PI * cycles.light));
 }
 
 /**

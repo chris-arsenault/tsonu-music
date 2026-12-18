@@ -22,16 +22,21 @@ Visualizer Lab so development instruments and React Flow never enter the public 
 The public player rotates through eight authored compositions. Each is a complete, editable plugin graph.
 Each play gets fresh instance seeds. The scheduler covers the catalogue before repeating a piece.
 
+The subject shares its motion field with an animated horizon, an engraved second figure and
+a material chosen from two compatible plugins per score. A moving lens brings these parts
+together upstream of each score’s feedback loop. For example, Orrery splits its chrome ring
+into strands, reflects the changing landscape and takes on the surface of oil or marble.
+
 | Composition | Opening | Second passage | Reference duration |
 | --- | --- | --- | --- |
-| Filament | Strikes run along a folded ribbon. Repeated hits wind it into a second loop. A separate vortex stirs the dust. | Bass hits open the folds wider and reverse the spin. A spiral carries the trails for longer. | 44 s |
-| Tidelands | A spectrogram travels from the horizon toward the viewer. Strikes ripple through a crescent above the ridges. | Low mids move the disc toward eclipse. Attacks pick out the corona. | 38 s |
-| Vesper | Bass sets the forward speed through a vaulted hall. The stained glass and its reflection respond to the same impulse. | Midrange carries the viewer back through the arches. Strikes open the view of the glass and bass disturbs the water. | 40 s |
-| Verdigris | One flow field shapes the marbling, a gold tree from the mask library and the returning image. | Midrange tears the gold along the current and bass reverses the travelling glint. | 36 s |
-| Moth | Rings shine through a tracery mask. A bass-driven field bends the scales and inkblot together. | The veins spread beyond the wings. Strong bass accents change the dye. | 36 s |
-| Orrery | A chrome crown turns above a sunset. Two small satellites swell out of phase. | The camera moves inside the dial and the pearl expands when the pulses coincide. | 42 s |
-| Acid Bloom | Two oil plates circulate behind a screen-printed flower. | The petals expand and an eye opens and closes as the plates fall in and out of phase. | 36 s |
-| Sideband | A train passes a city whose reflection is pulled by a current. | The same current pulls blocks out of previous frames. A repair band restores the skyline. | 38 s |
+| Filament | Strikes run along a folded ribbon. Repeated hits wind it into a second loop. A separate vortex stirs the dust. | Bass hits open the folds wider and reverse the spin. A spiral carries the trails for longer. | 66 s |
+| Tidelands | A spectrogram travels from the horizon toward the viewer. Strikes ripple through a crescent above the ridges. | Low mids move the disc toward eclipse. Attacks pick out the corona. | 64 s |
+| Vesper | Bass sets the forward speed through a vaulted hall. The stained glass and its reflection respond to the same impulse. | Midrange carries the viewer back through the arches. Strikes open the view of the glass and bass disturbs the water. | 72 s |
+| Verdigris | One flow field shapes the marbling, a gold tree from the mask library and the returning image. | Midrange tears the gold along the current and bass reverses the travelling glint. | 58 s |
+| Moth | Rings shine through a tracery mask. A bass-driven field bends the scales and inkblot together. | The veins spread beyond the wings. Strong bass accents change the dye. | 56 s |
+| Orrery | A chrome crown turns above a sunset. Two small satellites swell out of phase. | The camera moves inside the dial and the pearl expands when the pulses coincide. | 68 s |
+| Acid Bloom | Two oil plates circulate behind a screen-printed flower. | The petals expand and an eye opens and closes as the plates fall in and out of phase. | 60 s |
+| Sideband | A train passes a city whose reflection is pulled by a current. | The same current pulls blocks out of previous frames. A repair band restores the skyline. | 50 s |
 
 The public player runs [Performance](#performance) automatically. Section changes can cue
 a second passage after 29% of the reference duration and a new piece after 66%, with at
@@ -51,12 +56,12 @@ The Lab drives the kernel against a local audio element. Put Ogg audio in the ig
 
 The Lab opens on Orrery in **Performance**. Choose a track and let it play. **Last cue** shows
 the playback time and what prompted the last change. The upper meters show how far the music
-has moved from its recent sound. The lower meters follow three slow oscillators.
+has moved from its recent sound. The lower meters follow seven independent cycles.
 
-- Hits still reach the drawing immediately. Independent shape, depth and color cycles take
-  23, 37 and 53 seconds at rest. Low mids, bass and high mids respectively accelerate them.
-  Each score uses its own set of movements. For instance, the crown passes continuously between
-  three and five lobes, while the oil plates expand in opposition behind a changing flower.
+- Hits still reach the drawing immediately. At rest, light, orbit, shape, focus, depth, tide
+  and color take 11, 13, 15, 19, 26, 34 and 53 seconds per cycle respectively. The audio
+  bands and section tracker change their speeds. The tide brings the secondary subject to
+  the foreground. The other cycles independently change framing, geometry, light and trails.
 - A separate pair of stereo analysers takes longer spectra about eight times per second.
   `core/sections.ts` compares the last two seconds with up to eight preceding seconds. It
   measures relative pitch classes, energy by octave and the density of attacks and bass
@@ -65,9 +70,12 @@ has moved from its recent sound. The lower meters follow three slow oscillators.
   A change can cue a second passage, then a blend to another piece. A cue waits up to 1.65 s
   for an accent. **Long passage** marks the fallback on steady music. A known track ending
   holds the current passage for the final six seconds. Seeking clears the listening history.
-- Dissolves last 1.1 to 3.2 seconds. The next selection can favor a related piece without
-  repeating one before the catalogue is exhausted. Compatible pieces can share a pigment.
-  New passages can also change orbit, rotation, block shape or symmetry.
+- Changes take 4.2 seconds for rhythm, 6 seconds for other changes on an accent and 7.5
+  seconds at the deadline. Both passages hear live audio as bindings move between them.
+  The next composition can inherit a compatible pigment. Its horizon and orbit meet the
+  previous composition's halfway through the transition. Harmony opens a scalloped iris,
+  rhythm moves strips, texture follows the material and a long passage moves a wave across
+  the frame.
 
 The public player starts with a fresh composition. The cue readout, mode switch and manual
 controls belong to the Lab.
@@ -84,7 +92,7 @@ For pieces with authored choices, **Variation** changes one axis in the current 
 Moth with the same current and silk, then switch the fold from horizontal to four-way.
 **Freeze** holds the passage while comparing options. Capturing the result gives the editor
 the resolved graph with those choices baked in.
-**Second passage** cues the change immediately, keeping the current seeds and accumulated motion.
+**Second passage** starts a five-second transition, keeping the current seeds and accumulated motion.
 **Freeze** holds the schedule while audio and simulation continue. **Capture scene** puts the
 current passage under editor control and makes its inherited bindings, seeds, grade and feedback
 available for editing. A captured graph survives track and artwork changes. The Lab pins full

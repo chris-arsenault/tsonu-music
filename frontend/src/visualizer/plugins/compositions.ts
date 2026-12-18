@@ -8,7 +8,7 @@ import { createRng } from '../core/random';
 
 export function filament(entropy: string, passage: Passage = 'opening'): AuthoredScene {
     const spin = createRng(entropy).fork('filament').chance(0.5) ? 1 : -1;
-    return composition(entropy, [
+    return composition('filament', entropy, [
         { id: 'strikes', pluginId: 'OnsetTrain' },
         {
             id: 'fold', pluginId: 'RibbonPath',
@@ -51,8 +51,8 @@ export function filament(entropy: string, passage: Passage = 'opening'): Authore
         },
         {
             id: 'transport',
-            pluginId: passage === 'opening' ? 'SceneHistoryWarp:rotate' : 'SceneHistoryWarp:spiral',
-            parameters: { rotation: spin * 0.18, strength: -spin * 0.32 }, bindings: [],
+            pluginId: 'SceneHistoryWarp:spiral',
+            parameters: { strength: spin * (passage === 'opening' ? 0.12 : -0.32) }, bindings: [],
         },
         {
             id: 'memory', pluginId: 'SceneStateCombine:deposit',
@@ -72,7 +72,7 @@ export function filament(entropy: string, passage: Passage = 'opening'): Authore
 }
 
 export function tidelands(entropy: string, passage: Passage = 'opening'): AuthoredScene {
-    return composition(entropy, [
+    return composition('tidelands', entropy, [
         { id: 'strikes', pluginId: 'OnsetTrain' },
         {
             id: 'dunes', pluginId: 'SpectralRelief',
@@ -112,7 +112,7 @@ export function tidelands(entropy: string, passage: Passage = 'opening'): Author
 }
 
 export function vesper(entropy: string, passage: Passage = 'opening'): AuthoredScene {
-    return composition(entropy, [
+    return composition('vesper', entropy, [
         {
             id: 'resonance', pluginId: 'AudioImpulseField:centre-shockwave',
             bindings: [{
@@ -162,7 +162,7 @@ export function vesper(entropy: string, passage: Passage = 'opening'): AuthoredS
 export function verdigris(entropy: string, passage: Passage = 'opening'): AuthoredScene {
     const rng = createRng(entropy).fork('verdigris');
     const mask = rng.pick(['branch-network', 'tree-of-life-full', 'tree-canopy'])!;
-    const score = composition(entropy, [
+    const score = composition('verdigris', entropy, [
         {
             id: 'current', pluginId: 'ProceduralVectorField:domain-warp',
             parameters: { strength: 0.72 }, bindings: [],
@@ -227,7 +227,7 @@ export function moth(entropy: string, passage: Passage = 'opening', pins?: Varia
     const { hue, edge } = silk[choices.silk];
     const striped = choices.scales === 'stripes';
     const opening = passage === 'opening';
-    const score = composition(entropy, [
+    const score = composition('moth', entropy, [
         {
             id: 'breath', pluginId: `ProceduralVectorField:${choices.current}`,
             parameters: { strength: 0.5, scale: 1.27 },
@@ -325,12 +325,12 @@ export function moth(entropy: string, passage: Passage = 'opening', pins?: Varia
 }
 
 export const COMPOSITIONS: readonly Composition[] = [
-    { id: 'filament', title: 'Filament', minimumSeconds: 44, score: filament },
-    { id: 'tidelands', title: 'Tidelands', minimumSeconds: 38, score: tidelands },
-    { id: 'vesper', title: 'Vesper', minimumSeconds: 40, score: vesper },
-    { id: 'verdigris', title: 'Verdigris', minimumSeconds: 36, score: verdigris },
-    { id: 'orrery', title: 'Orrery', minimumSeconds: 42, score: orrery, axes: orreryAxes },
-    { id: 'bloom', title: 'Acid Bloom', minimumSeconds: 36, score: bloom, axes: bloomAxes },
-    { id: 'sideband', title: 'Sideband', minimumSeconds: 38, score: sideband, axes: sidebandAxes },
-    { id: 'moth', title: 'Moth', minimumSeconds: 36, score: moth, axes: mothAxes },
+    { id: 'filament', title: 'Filament', minimumSeconds: 66, score: filament },
+    { id: 'tidelands', title: 'Tidelands', minimumSeconds: 64, score: tidelands },
+    { id: 'vesper', title: 'Vesper', minimumSeconds: 72, score: vesper },
+    { id: 'verdigris', title: 'Verdigris', minimumSeconds: 58, score: verdigris },
+    { id: 'orrery', title: 'Orrery', minimumSeconds: 68, score: orrery, axes: orreryAxes },
+    { id: 'bloom', title: 'Acid Bloom', minimumSeconds: 60, score: bloom, axes: bloomAxes },
+    { id: 'sideband', title: 'Sideband', minimumSeconds: 50, score: sideband, axes: sidebandAxes },
+    { id: 'moth', title: 'Moth', minimumSeconds: 56, score: moth, axes: mothAxes },
 ];

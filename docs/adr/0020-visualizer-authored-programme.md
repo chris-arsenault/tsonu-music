@@ -37,6 +37,27 @@ A score playing under the scheduler still follows the quality ladder. Capturing 
 current passage in the Lab gives the editor control, holds the schedule and pins full
 quality for inspection. The editor remains outside the public application.
 
+## Continuous composition, 2026-12-18
+
+The score casts a motion field, environment, secondary subject and material in addition
+to the principal drawing. `Meridian`, `Guilloche` and `StageLens` are normal graph nodes
+upstream of scene memory. Each score has a pair of compatible material sources. They
+reuse existing drawings such as marbling or stained glass. The conductor advances seven
+independent phases from playback deltas, preserving phase when section evidence changes
+speed. Each score maps these to its own geometry, motion and lighting. The declared
+feedback gain caps the moving persistence.
+
+An automatic answer preserves plugin identities and edges. Resolving both sets of
+bindings against live features costs extra CPU during the move but keeps strikes
+responsive. Integrated motion starts each step at a common position so reversing
+velocity brakes through zero. Discrete symmetry is chosen at the beginning of Moth.
+Filament changes the speed and direction of one spiral throughout both passages.
+
+During a composition change both graphs keep reacting. The camera brings their skies
+and secondary figures into alignment while exposure and layer weights ease between
+the two graphs. Separate histories keep their original transport. This costs extra
+GPU work during the overlap and retains the limit of one retiring graph.
+
 ## Consequences
 
 Every new piece requires composition and visual review. Variation is bounded, and

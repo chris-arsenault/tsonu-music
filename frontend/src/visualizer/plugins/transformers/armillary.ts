@@ -7,6 +7,10 @@ in vec2 vUv;
 out vec4 fragColor;
 uniform vec2 uResolution;
 uniform sampler2D uSky;
+uniform sampler2D uReflection;
+uniform float uHasReflection;
+uniform float uSplit;
+uniform float uOpal;
 uniform sampler2D uField;
 uniform float uPhase;
 uniform float uTurn;
@@ -61,6 +65,10 @@ float shape(vec3 p){
     float rib=.019*(b.x*b.x-b.y*b.y);
     float swell=.022*(uLeft+uRight-1.+v.x*(uRight-uLeft));
     float d=length(wall)-.196-rib-.027*v.y-swell;
+    // A solid torus splits into orbiting, interlaced wires around the pearl.
+    vec2 braid=vec2(b.y,b.x)*.113*uSplit;
+    float wires=min(length(wall-braid),length(wall+braid))-.076-swell*.63;
+    d+=(wires-d)*uSplit;
     float moon=length(p)-uPearl;
     return min(d,moon);
 }
@@ -80,6 +88,13 @@ vec3 chrome(vec3 n, vec3 light, float relief){
     float edge=pow(1.-max(0.,n.z),3.);
     float dotLight=max(0.,dot(ray,light));
     vec3 enamel=shine(ray)*(1.17+.48*edge);
+    if(uHasReflection>.5){
+        vec2 st=.5+.485*ray.xy;
+        vec3 landscape=texelFetch(uReflection,ivec2(st*vec2(textureSize(uReflection,0))),0).rgb;
+        enamel+=landscape*(.17+.89*uOpal);
+    }
+    vec3 film=.54+.46*cos(vec3(.0,2.09,4.18)+10.*n.z+2.*uTurn);
+    enamel*=1.+uOpal*(1.76*film-.7);
     enamel+=vec3(.19,.32,.73)*edge;
     enamel+=vec3(.98,.85,.66)*(.37*pow(dotLight,13.)+2.*pow(dotLight,218.));
     return enamel*relief;
@@ -164,13 +179,17 @@ export function createArmillary() {
         inputs: [
             { name: 'palette', type: 'palette', required: true },
             { name: 'sky', type: 'color-texture', required: true },
+            { name: 'reflection', type: 'color-texture', required: false },
             { name: 'field', type: 'vector-field', required: true },
         ],
         outputs: [{ name: 'color', type: 'color-texture' }],
         activationWeight: 0, fragment: FRAGMENT, gpuCost: 2,
         character: character({ geometricOrder: 0.78, motionEnergy: 0.45, dominance: 'primary' }),
-        parameters: { lobes: 3, tilt: 0.48, flute: 0.10, turn: 0, scale: 0.4, pearl: 0.21, left: 0.5, right: 0.5 },
+        presenceFlags: ['reflection'],
+        parameters: { split: 0, opal: 0, lobes: 3, tilt: 0.48, flute: 0.10, turn: 0, scale: 0.4, pearl: 0.21, left: 0.5, right: 0.5 },
         bindings: [
+            { parameter: 'split', feature: 'unfold', outputRange: [0, 1], attack: 0, release: 0, curve: 'linear' },
+            { parameter: 'opal', feature: 'confluence', outputRange: [0, 1], attack: 0, release: 0, curve: 'linear' },
             { parameter: 'lobes', feature: 'mid', outputRange: [3, 5], attack: 3, release: 4, curve: 'linear' },
             { parameter: 'tilt', feature: 'unfold', outputRange: [0.25, 0.94], attack: 0, release: 0, curve: 'linear' },
             { parameter: 'flute', feature: 'bass', outputRange: [0.045, 0.14], attack: 0.26, release: 0.5, curve: 'linear' },

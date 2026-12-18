@@ -35,7 +35,7 @@ export function orrery(entropy: string, passage: Passage = 'opening', pins?: Var
     const direction = spin === 'direct' ? 1 : -1;
     const polar = orbit === 'polar';
     const opening = passage === 'opening';
-    return composition(entropy, [
+    return composition('orrery', entropy, [
         dye(metal, opening ? 11 : 26),
         { id: 'sky', pluginId: 'Firmament' },
         {
@@ -93,7 +93,7 @@ export function bloom(entropy: string, passage: Passage = 'opening', pins?: Vari
             value('pull', 'thump', pull * 0.5, pull * 1.35),
         ],
     });
-    return composition(entropy, [
+    return composition('bloom', entropy, [
         dye(ink, opening ? 16 : 38),
         { id: 'current', pluginId: `ProceduralVectorField:${current}`, parameters: { strength: 0.73, scale: 1.6 }, bindings: [] },
         plate('oil', 1),
@@ -140,7 +140,7 @@ export function sideband(entropy: string, passage: Passage = 'opening', pins?: V
     const speed = journey === 'east' ? 1 : -1;
     const [density, height] = { stacks: [12, 0.83], towers: [18, 0.99], needle: [27, 1.21] }[district];
     const [rows, aspect] = { strips: [55, 5], squares: [26, 1], shards: [16, 0.47] }[blocks];
-    return composition(entropy, [
+    return composition('sideband', entropy, [
         dye(dusk, opening ? 10 : 25),
         { id: 'current', pluginId: `ProceduralVectorField:${current}`, parameters: { strength: 0.89, scale: 1.54 }, bindings: [] },
         {

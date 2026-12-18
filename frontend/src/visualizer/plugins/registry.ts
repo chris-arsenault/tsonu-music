@@ -104,6 +104,7 @@ import { createOilPlate } from './sources/oil-plate';
 import { createPigments } from './sources/pigments';
 import { createFirmament } from './sources/firmament';
 import { createArmillary } from './transformers/armillary';
+import { stageDefinitions } from './compositors/stage';
 import { createEclipse } from './sources/eclipse';
 import { createHorizon } from './compositors/horizon';
 import { createRoseWindow } from './sources/rose-window';
@@ -235,6 +236,7 @@ export function allDefinitions(): VisualPluginDefinition[] {
         createPigments(),
         createFirmament(),
         createArmillary(),
+        ...stageDefinitions(),
         createOilPlate(),
         createOverprint(),
         createHighline(),

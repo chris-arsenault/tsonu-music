@@ -436,7 +436,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
                 programme = step.state;
             } else if (step.cue === 'answer') {
                 const choices = conductor?.answerVariation(renderer.variation(), renderer.axes());
-                if (renderer.playAnswer(choices)) {
+                if (renderer.playAnswer(choices, direction?.blendSeconds)) {
                     programme = step.state;
                     lastMutation = 'second passage';
                 }
@@ -453,8 +453,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
             const renderStart = globalThis.performance.now();
             const stats = renderer.renderFrame({
-                morph: direction && !profile.reducedMotion && !input.held
-                    ? conductor?.morphology(renderer.themeId(), direction.cycles) : undefined,
+                cycles: !profile.reducedMotion && !input.held ? direction?.cycles : undefined,
                 clock,
                 features: features.bus,
                 deltaSeconds,

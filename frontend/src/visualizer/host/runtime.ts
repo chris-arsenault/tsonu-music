@@ -23,9 +23,9 @@ import {
     publishImpacts,
     type ImpactBus,
 } from '../core/impact';
-import { mergeUniforms, resolveParameters } from '../core/parameters';
+import { mergeUniforms } from '../core/parameters';
 import type { Morph } from '../core/conductor';
-import { modulateParameters } from '../core/modulation';
+import { passageFrame, type Voice } from '../core/passage';
 import {
     isSuppressedByQuality,
     unreachableInstances,
@@ -81,12 +81,15 @@ export interface ActiveInstance {
     node: CompiledNode;
     parameters: Record<string, number>;
     drawn?: Record<string, number>;
+    opening?: Voice;
     /** Scene bindings from the scheduler's reactivity distribution, if any. */
     bindings?: readonly ParameterBinding[];
 }
 
 export interface RuntimeFrame {
     morph?: Morph;
+    outgoingMorph?: Morph;
+    passageProgress?: number;
     clock: PlaybackClock;
     features: AudioFeatureBus;
     deltaSeconds: number;
@@ -392,6 +395,19 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                 (type) => type === 'color-texture' || isMotionSource(type),
             );
 
+            function drawParameters(active: ActiveInstance, morph?: Morph) {
+                const bindings = active.bindings ?? active.node.definition.defaultBindings ?? [];
+                const result = passageFrame(
+                    { parameters: active.parameters, bindings }, active.opening, frame.passageProgress ?? 1,
+                    frame.features, deltaSeconds, frame.clock.playbackTime, active.seed,
+                );
+                active.parameters = result.parameters;
+                active.opening = result.opening;
+                morph?.(active.instanceId, result.drawn);
+                active.drawn = morph || active.opening ? result.drawn : undefined;
+                return result.drawn;
+            }
+
             for (const node of graph.order) {
                 const active = byInstance.get(node.instanceId);
                 if (!active || dead.has(node.instanceId)) {
@@ -406,24 +422,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                     continue;
                 }
 
-                // An explicit empty binding list holds the authored parameters constant.
-                const bindings = active.bindings ?? active.node.definition.defaultBindings ?? [];
-                active.parameters = resolveParameters(
-                    active.parameters,
-                    bindings,
-                    frame.features,
-                    deltaSeconds,
-                );
-                const renderedParameters = modulateParameters(
-                    active.parameters,
-                    bindings,
-                    frame.clock.playbackTime,
-                    frame.features.continuous.transient,
-                    active.seed,
-                );
-
-                frame.morph?.(active.instanceId, renderedParameters);
-                active.drawn = frame.morph ? renderedParameters : undefined;
+                const renderedParameters = drawParameters(active, frame.morph);
                 active.instance.update({
                     clock: frame.clock,
                     clearTransients: frame.clearTransients,
@@ -464,14 +463,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
             // Retiring plugins render after the live graph, into the resources they already owned.
             for (const entry of retiring) {
                 const active = entry.active;
-                const bindings = active.bindings ?? active.node.definition.defaultBindings ?? [];
-                const renderedParameters = active.drawn ?? modulateParameters(
-                    active.parameters,
-                    bindings,
-                    frame.clock.playbackTime,
-                    frame.features.continuous.transient,
-                    active.seed,
-                );
+                const renderedParameters = drawParameters(active, frame.outgoingMorph);
                 active.instance.update({
                     clock: frame.clock,
                     clearTransients: frame.clearTransients,

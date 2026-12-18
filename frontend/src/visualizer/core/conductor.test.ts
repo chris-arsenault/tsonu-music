@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { answerVariation, createConductor, morphology, transitionFrom } from './conductor';
+import { answerVariation, createConductor, morphology, restingCycles, transitionFrom } from './conductor';
 import { silentFeatureBus } from './features';
 import { selectComposition, startProgramme } from './programme';
 import { createSectionTracker, type StereoSpectrum } from './sections';
@@ -91,7 +91,7 @@ test('held, paused and reduced-motion frames bank no motion or cues, seeking cle
 test('circular harmonics pass through fractional shapes and close at a full cycle', () => {
     const samples = Array.from({ length: 101 }, (_, i) => {
         const p = { lobes: 3, tilt: 0.7, pearl: 0.2 };
-        morphology('orrery', { shape: i / 100, depth: 0, dye: 0 })('crown', p);
+        morphology('orrery', { ...restingCycles, shape: i / 100 })('crown', p);
         return p.lobes;
     });
     expect(samples[0]).toBeCloseTo(samples[100]);

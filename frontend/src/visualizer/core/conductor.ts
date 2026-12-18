@@ -1,3 +1,4 @@
+import { choreography } from './choreography';
 import { CROSSFADE_SECONDS } from './layers';
 import { startProgramme, type ProgrammeFrame, type ProgrammeState } from './programme';
 import { createSectionTracker, quietShift, type Shift, type StereoSpectrum } from './sections';
@@ -23,7 +24,13 @@ export interface Cycles {
     shape: number;
     depth: number;
     dye: number;
+    orbit: number;
+    focus: number;
+    tide: number;
+    light: number;
 }
+
+export const restingCycles: Cycles = { shape: 0, depth: 0, dye: 0, orbit: 0, focus: 0, tide: 0, light: 0 };
 
 interface Frame extends ProgrammeFrame {
     time: number;
@@ -46,7 +53,7 @@ export function createConductor() {
     let evidence = 0;
     let typical = 0.5;
     let sinceCue = 0;
-    let phases: Cycles = { shape: 0, depth: 0, dye: 0 };
+    let phases = restingCycles;
 
     function advance(state: ProgrammeState, frame: Frame): Direction {
         const { generation, deltaSeconds: dt, features, minimumSeconds } = frame;
@@ -57,7 +64,7 @@ export function createConductor() {
             last = pending = undefined;
             time = nextSample = hits = bass = evidence = sinceCue = 0;
             typical = 0.5;
-            phases = { shape: 0, depth: 0, dye: 0 };
+            phases = restingCycles;
             if (!changed) state = { ...state, elapsed: 0 };
         }
         const result = (cue: Direction['cue'], next: ProgrammeState, blendSeconds = CROSSFADE_SECONDS): Direction => ({
@@ -70,9 +77,14 @@ export function createConductor() {
         time += dt;
         sinceCue += dt;
         const audio = features.continuous;
+        // Sections steer the velocity of each part without teleporting its position.
         phases = {
-            shape: (phases.shape + dt * (1 + 0.55 * audio.lowMid) / 23) % 1,
-            depth: (phases.depth + dt * (1 + 0.6 * audio.bass) / 37) % 1,
+            orbit: (phases.orbit + dt * (1 + 0.61 * audio.mid + shift.rhythm) / 13) % 1,
+            focus: (phases.focus + dt * (1 + 0.75 * audio.bass + shift.texture) / 19) % 1,
+            tide: (phases.tide + dt * (1 + 0.38 * audio.lowMid + shift.harmony) / 34) % 1,
+            light: (phases.light + dt * (1 + 0.54 * audio.highMid + shift.texture) / 11) % 1,
+            shape: (phases.shape + dt * (1 + 0.55 * audio.lowMid) / 15) % 1,
+            depth: (phases.depth + dt * (1 + 0.6 * audio.bass) / 26) % 1,
             dye: (phases.dye + dt * (1 + 0.8 * audio.highMid) / 53) % 1,
         };
         for (const hit of features.events.onset) {
@@ -114,12 +126,12 @@ export function createConductor() {
         pending = undefined;
         sinceCue = evidence = 0;
         // Leave room for a harmonic change to resolve. A rhythmic cut is quicker.
-        const blend = last.reason === 'Rhythm' ? CROSSFADE_SECONDS : accent ? 2.2 : 3.2;
+        const blend = last.reason === 'Rhythm' ? 4.2 : accent ? 6 : 7.5;
         return result(kind, opening ? { ...state, elapsed, passage: 'answer' } : startProgramme(generation), blend);
     }
 
     return {
-        advance, morphology, transitionFrom, answerVariation,
+        advance, transitionFrom, answerVariation,
         sampleDue: (dt: number) => dt > 0 && time + dt >= nextSample,
     };
 }
@@ -135,27 +147,41 @@ function wave(turn: number) {
 /** Work on the draw's uniforms only. These offsets never feed back into a
  * rate integrator or change the authored document. Each piece has its own
  * correlated movements. Both oil plates share a phase and expand in opposition. */
-export function morphology(piece: string, cycles: Cycles): Morph {
+export function morphology(piece: string, cycles: Cycles, transit = 0, reason?: Cue['reason']): Morph {
+    const stage = choreography(piece, cycles, transit, reason);
+    const focus = wave(cycles.focus);
+    const light = wave(cycles.light);
     const shape = wave(cycles.shape);
     const depth = wave(cycles.depth);
     const dye = wave(cycles.dye);
     return (node, p) => {
+        stage(node, p);
         if (node === 'ink') {
             p.hue += dye * 66;
             p.spread *= 1 + depth * 0.28;
         }
         switch (piece) {
             case 'orrery':
+                if (node === 'sky') {
+                    p.beacon *= 1 + light * 0.85;
+                    p.wind *= 1 + 0.72 * depth;
+                }
                 if (node === 'crown') {
+                    p.split = 0.5 - 0.5 * Math.cos(2 * Math.PI * cycles.focus);
+                    p.opal = 0.5 + 0.5 * light;
+                    p.scale *= 1 + 0.19 * focus;
+                    p.flute *= 1.24 + 0.39 * shape;
                     p.lobes = 4 + wave(cycles.shape + (p.lobes - 4) * 0.25);
-                    p.tilt += 0.36 * depth;
+                    p.tilt += 0.65 * depth;
                     p.pearl *= 1 - 0.26 * depth;
                 }
                 break;
             case 'bloom':
                 if (node === 'flower') {
                     p.petals = 9 + 4 * wave(cycles.shape + Math.asin((p.petals - 9) / 4) / (2 * Math.PI));
-                    p.spread *= 1 - 0.24 * depth;
+                    p.spread *= 1 - 0.37 * depth;
+                    p.radius *= 1 + 0.31 * focus;
+                    p.aperture += 0.12 * (1 + light);
                 }
                 if (node === 'oil' || node === 'water') {
                     p.viscosity *= 1 + depth * 0.34;
@@ -164,7 +190,8 @@ export function morphology(piece: string, cycles: Cycles): Morph {
                 break;
             case 'sideband':
                 if (node === 'city') {
-                    p.height *= 1 + shape * 0.3;
+                    p.height *= 1 + shape * 0.46;
+                    p.tide += 0.074 * (1 + focus);
                     p.sun += depth * 0.24;
                 }
                 if (node === 'packets') {
@@ -173,30 +200,44 @@ export function morphology(piece: string, cycles: Cycles): Morph {
                 }
                 break;
             case 'moth':
-                if (node === 'scales') p.scale *= 1 + shape * 0.5;
+                if (node === 'scales') p.scale *= 1 + shape * 0.63;
+                if (node === 'relief') p.overlayWeight *= 1 + light * 0.72;
                 if (node === 'fold') p.amount *= 1 - shape * 0.4;
                 if (node === 'pigment') p.hue += dye * 0.16;
                 break;
             case 'filament':
                 if (node === 'fold') {
                     p.width *= 1 + 0.31 * depth;
-                    p.twist += shape * 0.45;
+                    p.twist += shape * 1.15;
+                    p.depth += 0.21 * (1 + focus);
                 }
                 break;
             case 'tidelands':
-                if (node === 'dunes') p.height *= 1 + 0.35 * shape;
+                if (node === 'dunes') p.height *= 1 + 0.57 * shape;
+                if (node === 'shore') {
+                    p.mist *= 1 + 0.65 * focus;
+                    p.gilding *= 1 + 0.44 * light;
+                }
                 if (node === 'sun') {
                     p.radius *= 1 - 0.32 * shape;
                     p.arc += 0.26 * depth;
                 }
                 break;
             case 'vesper':
+                if (node === 'vault') {
+                    p.aperture *= 1 + 0.37 * focus;
+                    p.lantern *= 1 + 0.65 * light;
+                }
                 if (node === 'glass') {
                     p.radius *= 1 + 0.23 * depth;
                     p.cut *= 1 + 0.28 * shape;
                 }
                 break;
             case 'verdigris':
+                if (node === 'gilt') {
+                    p.break += 1.8 * (1 + focus);
+                    p.shine *= 1 + 0.65 * light;
+                }
                 if (node === 'stone') {
                     p.fold += 0.14 * depth;
                     p.leaf *= 1 + 0.45 * shape;
@@ -223,13 +264,13 @@ export function transitionFrom(piece: string, variation: Variation, direction: D
     const pins: Record<string, string> = {};
     if (pigment) pins.metal = pins.ink = pins.dusk = pigment;
     if (variation.spin) pins.rotation = variation.spin === 'direct' ? 'parallel' : 'counter';
-    return { preferred, pins, seconds: direction.blendSeconds };
+    return { preferred, pins, seconds: direction.blendSeconds, reason };
 }
 
 export type Transition = ReturnType<typeof transitionFrom>;
 
 export function answerVariation(choices: Variation, axes?: Axes): Variation {
-    for (const axis of ['orbit', 'rotation', 'blocks', 'fold']) {
+    for (const axis of ['orbit', 'rotation', 'blocks']) {
         const values = axes?.[axis];
         if (values) return { ...choices, [axis]: values[(values.indexOf(choices[axis]) + 1) % values.length] };
     }
