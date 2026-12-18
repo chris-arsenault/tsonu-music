@@ -37,6 +37,7 @@ interface Frame extends ProgrammeFrame {
     duration: number;
     reset: boolean;
     spectrum?: StereoSpectrum;
+    migration?: { redirected: boolean };
 }
 
 /** One conductor per listening session. All time here is advancing playback.
@@ -97,8 +98,10 @@ export function createConductor() {
             nextSample = time + 0.125;
         }
 
-        const elapsed = state.elapsed + dt;
-        const opening = state.passage === 'opening';
+        // Hold the destination's passage clock until its parts have arrived.
+        // A second sustained change may redirect a journey once, on an accent.
+        const elapsed = frame.migration ? 0 : state.elapsed + dt;
+        const opening = !frame.migration && state.passage === 'opening';
         if (shift.reason) typical += (shift.strength - typical) * (1 - Math.exp(-dt / 12));
         const threshold = Math.min(opening ? 0.78 : 0.94,
             Math.max(opening ? 0.5 : 0.62, typical + (opening ? 0.11 : 0.23)));
@@ -111,7 +114,9 @@ export function createConductor() {
             pending = undefined;
             return result('hold', { ...state, elapsed });
         }
-        const mature = elapsed >= minimumSeconds * (opening ? 0.29 : 0.66) && sinceCue >= 8;
+        const mature = frame.migration
+            ? !frame.migration.redirected && sinceCue >= 13 && shift.strength >= 0.8
+            : elapsed >= minimumSeconds * (opening ? 0.29 : 0.66) && sinceCue >= 8;
         const fallback = elapsed >= minimumSeconds * (opening ? 0.55 : 1.08);
         if (!pending && mature && (evidence >= 0.65 || fallback)) {
             pending = { reason: evidence >= 0.65 ? shift.reason : 'Long passage', since: time };
@@ -264,7 +269,7 @@ export function transitionFrom(piece: string, variation: Variation, direction: D
     const pins: Record<string, string> = {};
     if (pigment) pins.metal = pins.ink = pins.dusk = pigment;
     if (variation.spin) pins.rotation = variation.spin === 'direct' ? 'parallel' : 'counter';
-    return { preferred, pins, seconds: direction.blendSeconds, reason };
+    return { preferred, pins, reason };
 }
 
 export type Transition = ReturnType<typeof transitionFrom>;

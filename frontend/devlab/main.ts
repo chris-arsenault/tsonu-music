@@ -129,11 +129,15 @@ function showPerformance({ direction, scene, renderFailure, render, contextState
     if (!direction || !scene) return;
     const { cycles, shift, last, pending } = direction;
     const title = COMPOSITIONS.find(item => item.id === scene.themeId)?.title ?? scene.themeId;
-    now.textContent = title;
-    passage.textContent = scene.passage === 'answer' ? 'Second passage' : 'Opening';
+    const route = scene.migration;
+    const subject = COMPOSITIONS.find(item => item.id === route?.subject)?.title;
+    now.textContent = subject && subject !== title ? subject + ' → ' + title : title;
+    passage.textContent = route
+        ? Math.round(100 * route.progress) + '% · ' + (route.active.join(' · ') || 'settling')
+        : scene.passage === 'answer' ? 'Second passage' : 'Opening';
     const description = last
         ? [Math.floor(last.time / 60), String(Math.floor(last.time % 60)).padStart(2, '0')].join(':')
-            + ' · ' + last.reason + ' · ' + (last.kind === 'answer' ? 'Second passage' : 'Blend into ' + title)
+            + ' · ' + last.reason + ' · ' + (last.kind === 'answer' ? 'Second passage' : 'Moving toward ' + title)
         : 'Listening for a sustained change';
     if (cue.textContent !== description) cue.textContent = description;
     waiting.textContent = reducedMotion ? 'Reduced motion' : pending ? pending + ' · waiting for an accent' : '';

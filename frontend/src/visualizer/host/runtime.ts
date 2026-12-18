@@ -88,7 +88,6 @@ export interface ActiveInstance {
 
 export interface RuntimeFrame {
     morph?: Morph;
-    outgoingMorph?: Morph;
     passageProgress?: number;
     clock: PlaybackClock;
     features: AudioFeatureBus;
@@ -463,7 +462,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
             // Retiring plugins render after the live graph, into the resources they already owned.
             for (const entry of retiring) {
                 const active = entry.active;
-                const renderedParameters = drawParameters(active, frame.outgoingMorph);
+                const renderedParameters = drawParameters(active);
                 active.instance.update({
                     clock: frame.clock,
                     clearTransients: frame.clearTransients,

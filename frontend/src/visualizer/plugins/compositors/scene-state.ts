@@ -170,6 +170,7 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uState;
+uniform float uHandoff;
 uniform sampler2D uSource;
 uniform float uSourceWeight;
 
@@ -185,7 +186,7 @@ void main() {
     vec3 f = clamp(source * 0.85, vec3(0.0), vec3(1.0));
     vec3 result = vec3(1.0) - (vec3(1.0) - s) * (vec3(1.0) - f);
 
-    fragColor = vec4(result, max(state.a, sourceSample.a));
+    fragColor = vec4(result + (source - result) * uHandoff, max(state.a, sourceSample.a));
 }`;
 
 const DEPOSIT_DISPLAY_FRAGMENT = `#version 300 es
@@ -194,6 +195,7 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uState;
+uniform float uHandoff;
 uniform sampler2D uSource;
 uniform float uSourceWeight;
 
@@ -207,7 +209,7 @@ void main() {
     // weight everywhere else from its first frame.
     vec3 result = max(state.rgb, source);
 
-    fragColor = vec4(result, max(state.a, sourceSample.a));
+    fragColor = vec4(result + (source - result) * uHandoff, max(state.a, sourceSample.a));
 }`;
 
 const FRAGMENTS: Record<SceneStateCombineMode, string> = {
@@ -370,7 +372,7 @@ export function createSceneStateCombine(
                             output: render.outputs.display,
                             blend: 'none',
                             clear: true,
-                            uniforms: { uSourceWeight: 0.9 },
+                            uniforms: { uSourceWeight: 0.9, uHandoff: 0 },
                         });
                     }
 

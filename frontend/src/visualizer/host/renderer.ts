@@ -7,7 +7,12 @@
  */
 
 import { morphology, type Cycles, type Transition } from '../core/conductor';
-import { ease } from '../core/choreography';
+import {
+    advanceMigration, exposure, migrationMorph, migrationReadout, needsRewire, redirect, settledScore, travelling,
+    type Migration, type Instrument,
+} from '../core/migration';
+import { migrationGraph } from '../core/migration-graph';
+import type { Shift } from '../core/sections';
 import type { CompiledGraph } from '../core/graph';
 import {
     advanceCrossfade,
@@ -67,6 +72,7 @@ import type { ParameterBinding } from '../core/bindings';
 
 export interface RendererFrame {
     cycles?: Cycles;
+    shift?: Shift;
     clock: PlaybackClock;
     features: AudioFeatureBus;
     deltaSeconds: number;
@@ -113,6 +119,7 @@ export interface Renderer {
     setNodeBindings(nodeId: string, bindings: readonly ParameterBinding[]): boolean;
     /** Select a fresh performance, optionally of a specific composition in the Lab. */
     newScene(compositionId?: string, transition?: Transition): boolean;
+    migration(): ReturnType<typeof migrationReadout> | undefined;
     minimumSeconds(): number;
     playAnswer(choices?: Variation, seconds?: number): boolean;
     variation(): Variation;
@@ -219,7 +226,10 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
     ).instances;
     let layers = selectKernelInputs(layersForGraph(scene.graph), scene.kernel.compositeInputs);
     let crossfades: readonly Crossfade[] = [];
-    let outgoing: { id: string; exposure: number; reason: Transition['reason'] } | undefined;
+    let migration: Migration | undefined;
+    let instruments = new Map<string, Instrument>();
+    let sequence = 0;
+    let lastCycles: Cycles | undefined;
     let passageDuration = 0;
     let passageProgress = 1;
     runtime.setGraph(scene.graph, instances);
@@ -339,7 +349,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
     // Both scheduled and held documents take this path. A rejected edit leaves the last
     // good graph, its controls and the current scheduler position untouched.
-    function applyDocument(next: AuthoredScene, hold: boolean, transition?: Transition, answerSeconds = 0): boolean {
+    function applyDocument(next: AuthoredScene, hold: boolean, answerSeconds = 0, swapping = false): boolean {
         const resolved = resolveAuthoredScene(next, registry, { requireSceneState: true });
         if (!resolved.ok) {
             sceneProblems = resolved.problems;
@@ -352,6 +362,16 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             built.entropy, built.seeds, scene.parameters,
         );
 
+        // A new donor or exchange shader may take several frames to link.
+        // The device caches its program. Keep the current instruments playing
+        // until the new wiring can draw its very first frame.
+        if (swapping && activeDevice.pendingShaderCount()) {
+            for (const entry of rebuilt.instances) {
+                if (!instances.some(current => current.instance === entry.instance)) entry.instance.destroy();
+            }
+            return false;
+        }
+
         // One outgoing graph at most, including when New scene is pressed repeatedly
         // while paused. An in-place edit must never draw over a replacement's targets.
         if (changed) {
@@ -362,9 +382,6 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             const policy = departing.node.definition.deactivationPolicy ?? 'immediate';
             departing.instance.deactivate({ policy, clock: lastClock });
             const retirement = beginRetirement(departing.instanceId, policy);
-            if (transition && !isRetired(retirement)) {
-                retirement.durationSeconds = Math.max(transition.seconds, retirement.durationSeconds);
-            }
             if (changed && !isRetired(retirement) && lastClock.state === 'playing') {
                 retiring.push({ active: departing, retirement });
             } else {
@@ -374,8 +391,10 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
 
         passageDuration = answerSeconds;
         passageProgress = answerSeconds > 0 ? 0 : 1;
-        if (changed) {
-            outgoing = transition ? { id: selection.composition.id, exposure: gradeParameters.exposure, reason: transition.reason } : undefined;
+        if (changed || hold) {
+            migration = undefined;
+            instruments.clear();
+            lastCycles = undefined;
         }
         const previousLayers = layers;
         const previous = new Map(instances.map(entry => [entry.instanceId, entry]));
@@ -392,7 +411,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         sceneProblems = [];
         layers = selectKernelInputs(layersForGraph(scene.graph), scene.kernel.compositeInputs);
         if (changed) {
-            crossfades = retiring.length ? crossfadesBetween(previousLayers, layers, transition?.seconds) : [];
+            crossfades = retiring.length ? crossfadesBetween(previousLayers, layers) : [];
             clearSceneHistory = true;
         }
         runtime.setGraph(scene.graph, instances);
@@ -408,10 +427,36 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
         const token = freshSceneEntropy();
         const next = selectComposition(COMPOSITIONS, token, selection, compositionId, transition?.preferred);
         const choices = arrange(next.composition.axes ?? {}, token, transition?.pins);
-        if (!applyDocument(next.composition.score(token, 'opening', choices), false, transition)) return false;
+        const score = next.composition.score(token, 'opening', choices);
+        if (transition) {
+            if (!migration) {
+                migration = settledScore({ piece: selection.composition.id, document, prefix: '' });
+                instruments = migrationGraph(migration).instruments;
+            }
+            migration = redirect(migration, {
+                piece: next.composition.id, document: score, prefix: `take${++sequence}_`,
+            }, transition.reason ?? 'Long passage');
+        } else if (!applyDocument(score, false)) return false;
         variation = choices;
         selection = next;
         return true;
+    }
+
+    function install(next: Migration, seconds = 0) {
+        const built = migrationGraph(next);
+        if (!applyDocument(built.document, false, seconds, true)) return false;
+        migration = next;
+        instruments = built.instruments;
+        return true;
+    }
+
+    function rescore(passage: Passage, choices: Variation, seconds = 0) {
+        if (held) return false;
+        const seed = migration?.target.document.entropy ?? scene.entropy;
+        const score = selection.composition.score(seed, passage, choices);
+        if (!migration) return applyDocument(score, false, seconds);
+        const next = settledScore({ ...migration.target, document: score }, migration.namespace);
+        return install(next, seconds);
     }
 
     return {
@@ -442,6 +487,12 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 // completing invisibly.
                 // Keep the outgoing graph visible until incoming programs have linked.
                 const fadeDelta = device.pendingShaderCount() ? 0 : frame.deltaSeconds;
+                if (frame.cycles) lastCycles = frame.cycles;
+                if (migration && !frame.profile.reducedMotion && !frame.controls?.freezeMutations) {
+                    const next = advanceMigration(migration, fadeDelta, frame.shift);
+                    if (needsRewire(migration, next)) install(next);
+                    else migration = next;
+                }
                 for (let index = retiring.length - 1; index >= 0; index -= 1) {
                     const entry = retiring[index];
                     entry.retirement = advanceRetirement(entry.retirement, fadeDelta);
@@ -466,10 +517,6 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     .filter((crossfade) => !isCrossfadeComplete(crossfade));
 
                 if (passageDuration > 0) passageProgress = Math.min(1, passageProgress + fadeDelta / passageDuration);
-                if (!crossfades.length) outgoing = undefined;
-                const travel = ease(crossfades[0]?.progress ?? 1);
-                const transit = outgoing ? Math.sin(Math.PI * travel) ** 2 : 0;
-
                 if (frame.clearTransients) gestures = restingGesture;
                 const step = frame.controls ? simulationDelta(frame.controls, frame.deltaSeconds) : frame.deltaSeconds;
                 gestures = advanceGestures(
@@ -491,19 +538,19 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     0,
                 );
 
-                if (outgoing) grade.exposure = outgoing.exposure + (grade.exposure - outgoing.exposure) * travel;
+                if (migration) grade.exposure = exposure(migration);
                 const stats = runtime.renderFrame({
                     clock: frame.clock,
                     features,
-                    morph: frame.cycles ? morphology(selection.composition.id, frame.cycles, transit, outgoing?.reason) : undefined,
-                    outgoingMorph: frame.cycles && outgoing ? morphology(outgoing.id, frame.cycles, transit, outgoing?.reason) : undefined,
+                    morph: migration && lastCycles ? migrationMorph(migration, instruments, lastCycles)
+                        : frame.cycles ? morphology(selection.composition.id, frame.cycles) : undefined,
                     passageProgress,
                     deltaSeconds: frame.deltaSeconds,
                     qualityScale: frame.profile.renderScale,
                     renderWidth: canvas.width,
                     renderHeight: canvas.height,
                     layers: composedLayers,
-                    crossfades: outgoing ? crossfades.map(fade => ({ ...fade, progress: ease(fade.progress) })) : crossfades,
+                    crossfades,
                     // Walked along the scheme's own colours by the integrated drift, rather than
                     // hue-rotated: rotating a designed palette destroys the relationships that made
                     // it designed within a few seconds.
@@ -552,7 +599,10 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 return {
                     ...document,
                     nodes: document.nodes.map(node => ({
-                        ...node, seed: scene.seeds[node.id], parameters: { ...scene.parameters[node.id] },
+                        ...node, seed: scene.seeds[node.id],
+                        parameters: { ...(node.id.startsWith('exchange-')
+                            ? instances.find(entry => entry.instanceId === node.id)?.drawn ?? scene.parameters[node.id]
+                            : scene.parameters[node.id]) },
                         bindings: [...(scene.bindings.find(b => b.instanceId === node.id)?.bindings ?? [])],
                     })),
                 };
@@ -618,6 +668,10 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 return !held && play(compositionId, transition);
             },
 
+            migration() {
+                return migration && travelling(migration) ? migrationReadout(migration) : undefined;
+            },
+
             minimumSeconds() {
                 return selection.composition.minimumSeconds;
             },
@@ -632,7 +686,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                 const piece = selection.composition;
                 if (held || !piece.axes?.[axis]?.includes(value)) return false;
                 const choices = { ...variation, [axis]: value };
-                if (!applyDocument(piece.score(scene.entropy, passage, choices), false)) return false;
+                if (!rescore(passage, choices)) return false;
                 variation = choices;
                 return true;
             },
@@ -640,7 +694,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
             playAnswer(choices = variation, seconds = 5) {
                 // Same entropy, same node identities. Integrators, particles, terrain
                 // and history continue from the frame the accent landed on.
-                if (held || !applyDocument(selection.composition.score(scene.entropy, 'answer', choices), false, undefined, seconds)) return false;
+                if (!rescore('answer', choices, seconds)) return false;
                 variation = choices;
                 return true;
             },

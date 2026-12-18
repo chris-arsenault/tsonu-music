@@ -32,6 +32,7 @@ import {
     recordActivation,
     type DiagnosticsControls,
 } from '../core/diagnostics';
+import type { migrationReadout } from '../core/migration';
 import type { Conductor, Direction } from '../core/conductor';
 import type { Variation } from '../core/variation';
 import { advanceProgramme, startProgramme, type Passage } from '../core/programme';
@@ -87,6 +88,7 @@ export interface KernelReadout {
         themeId: string;
         passage?: Passage;
         variation?: Variation;
+        migration?: ReturnType<typeof migrationReadout>;
         pluginIds: string[];
         instanceIds: string[];
         resourceIds: string[];
@@ -428,7 +430,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
             const sample = conductor?.sampleDue(deltaSeconds) && tap && !input.held && !profile.reducedMotion
                 ? (spectrum ??= tap.openSpectrum()).read() : undefined;
             direction = conductor?.advance(programme, {
-                ...input, spectrum: sample, time: clock.playbackTime, duration: clock.duration,
+                ...input, migration: renderer.migration(), spectrum: sample, time: clock.playbackTime, duration: clock.duration,
                 reset: effects.includes('clear-analysis-history'),
             });
             const step = direction ?? advanceProgramme(programme, input);
@@ -453,6 +455,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
 
             const renderStart = globalThis.performance.now();
             const stats = renderer.renderFrame({
+                shift: direction?.shift,
                 cycles: !profile.reducedMotion && !input.held ? direction?.cycles : undefined,
                 clock,
                 features: features.bus,
@@ -490,6 +493,7 @@ export function startKernel(options: KernelOptions): KernelHandle {
                     ? {
                         themeId: renderer.themeId(),
                         passage: renderer.authoredScene() ? undefined : programme.passage,
+                        migration: renderer.migration(),
                         variation: renderer.authoredScene() ? undefined : renderer.variation(),
                         pluginIds: renderer.activePluginIds(),
                         instanceIds: renderer.activeInstanceIds(),

@@ -39,9 +39,10 @@ into strands, reflects the changing landscape and takes on the surface of oil or
 | Sideband | A train passes a city whose reflection is pulled by a current. | The same current pulls blocks out of previous frames. A repair band restores the skyline. | 50 s |
 
 The public player runs [Performance](#performance) automatically. Section changes can cue
-a second passage after 29% of the reference duration and a new piece after 66%, with at
+a second passage after 29% of the reference duration and a move toward another piece after 66%, with at
 least eight seconds between cues. On steady material the fallback cues are at 55% and
-108% respectively. These timers count active playback. A track change starts another piece.
+108% respectively. Each destination starts its own passage timer when all its parts have
+arrived. A track change starts another piece.
 Under reduced motion the scheduler holds one composition for the track.
 
 See [ADR-0020](./adr/0020-visualizer-authored-programme.md).
@@ -67,15 +68,19 @@ has moved from its recent sound. The lower meters follow seven independent cycle
   measures relative pitch classes, energy by octave and the density of attacks and bass
   strokes. Harmony indicates a change of pitch content. It does not identify a key or chord.
 - `core/conductor.ts` requires sustained evidence above a threshold that follows the track.
-  A change can cue a second passage, then a blend to another piece. A cue waits up to 1.65 s
+  A change can cue a second passage, then a move toward another piece. A cue waits up to 1.65 s
   for an accent. **Long passage** marks the fallback on steady music. A known track ending
   holds the current passage for the final six seconds. Seeking clears the listening history.
-- Changes take 4.2 seconds for rhythm, 6 seconds for other changes on an accent and 7.5
-  seconds at the deadline. Both passages hear live audio as bindings move between them.
-  The next composition can inherit a compatible pigment. Its horizon and orbit meet the
-  previous composition's halfway through the transition. Harmony opens a scalloped iris,
-  rhythm moves strips, texture follows the material and a long passage moves a wave across
-  the frame.
+- A second passage takes 4.2 seconds for rhythm, 6 seconds for other changes on an
+  accent and 7.5 seconds at the deadline. Both sets of bindings hear live audio throughout.
+- Moving between pieces takes roughly 30–45 seconds of active playback, depending on
+  the music. Harmony leads with colour and scenery, rhythm with the field and camera,
+  texture with material. The other roles follow on overlapping curves. A strong sustained
+  change after 13 seconds can redirect the move once. Parts already exchanging finish
+  their current move. Others can start moving toward the new destination right away.
+- During the move the Lab shows the current subject, destination and active roles.
+  Progress gives equal weight to the eight roles. A redirected move measures progress
+  toward the new destination. The role names indicate what is changing on screen.
 
 The public player starts with a fresh composition. The cue readout, mode switch and manual
 controls belong to the Lab.
@@ -246,8 +251,9 @@ The original `max` operator remains available to the editor. See [ADR-0019](./ad
 
 The state resource is ping-ponged because its historical edge explicitly reads the previous slot.
 Its survival is per second, so trail length is independent of refresh rate. A frozen clock holds the
-transition; a seek, track change, or genuinely new scene clears the new scene's historical slots.
-Outgoing scenes keep separate resource keys while they crossfade.
+transition. A seek or track change clears historical slots. During an automatic move between
+pieces, the same pair of textures carries history throughout. Studio's explicit scene changes
+can still crossfade separate graphs.
 
 The final grade meters luminance, rolls off highlights and rescales the colour by the same
 factor. The graph may include its own tone mapping upstream.
@@ -268,6 +274,23 @@ for comparative work in the harness.
 the opening's entropy. Nodes with the same id, plugin, seed and resources keep their state,
 including integrated camera position, particle populations and smoothed parameters. Replacing
 the transport in Filament leaves the ribbon simulation and the history texture in place.
+
+### Moving between scores
+
+`core/migration.ts` schedules colour, motion field, material, sky, camera, subject,
+companion and trails. `core/migration-graph.ts` names each score's scenery input.
+Choose an input that can accept another drawing without consuming its own output.
+For example, the crown reflects the sky connected at `crown.sky`, while the flower
+uses the same image as its second printing plate at `flower.water`. Both can share a
+single moving plate. The other exchange points are the vector field entering the
+horizon and the subject and material entering the lens.
+
+Each changed connection brings its upstream nodes and asset bindings. During the
+exchange a temporary graph node routes the two moving images or fields into the same
+port. The lens, feedback loop and other instruments can continue to run. Afterward the
+graph drops dependencies that no remaining role consumes. The compiler checks every
+actual topology. Use representative live changes to judge the art, including an
+interruption. A route does not need a reviewed image for every possible combination.
 
 ### Variations
 

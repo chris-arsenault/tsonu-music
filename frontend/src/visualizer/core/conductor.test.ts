@@ -120,3 +120,21 @@ test('a blend carries the metal to the flower, a passage changes one choice and 
     expect(next.composition.id).toBe('bloom');
     expect(selectComposition(COMPOSITIONS, 'c', next, undefined, 'orrery').composition.id).not.toBe('orrery');
 });
+
+test('a sustained harmony change redirects a migration once, without scheduling an answer over it', () => {
+    const conductor = createConductor();
+    let state = startProgramme(1);
+    const changes = [];
+    for (let time = 0.125; time <= 52; time += 0.125) {
+        const step = conductor.advance(state, {
+            generation: 1, time, duration: 100, held: false, reset: false, minimumSeconds: 50,
+            deltaSeconds: 0.125, features: silentFeatureBus(), migration: { redirected: changes.length > 0 },
+            spectrum: time < 15 || time > 35 ? tonic : shift,
+        });
+        if (step.cue !== 'hold') changes.push(step.last);
+        state = step.state;
+    }
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({ kind: 'next', reason: 'Harmony' });
+    expect(state.elapsed).toBe(0);
+});
