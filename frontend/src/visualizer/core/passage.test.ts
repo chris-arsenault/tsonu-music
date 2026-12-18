@@ -42,13 +42,18 @@ test.each(COMPOSITIONS)('$title keeps its live nodes and ports across the answer
     expect(first.edges).toEqual(second.edges);
 });
 
-test('the camera, lighting and secondary subject move independently over a steady sound', () => {
+test('the camera, lighting and secondary subject move independently through a musical passage', () => {
     const conductor = createConductor();
     let state = startProgramme(1);
     const visits: Record<string, number>[] = [];
+    const features = silentFeatureBus({ leftLevel: 0.1, bass: 0.7, lowMid: 0.6, mid: 0.75, highMid: 0.4 });
     for (let t = 0; t < 60; t += 0.125) {
+        features.continuous.trebleExcite = t % 0.375 === 0 ? 1 : 0;
+        features.events.onset = t % 0.5 === 0 ? [{
+            feature: 'onset', strength: 0.7, playbackTime: t, audioTime: t, metadata: { lowExcitation: 0.8 },
+        }] : [];
         const next = conductor.advance(state, {
-            time: t, duration: 180, generation: 1, features: silentFeatureBus(), held: false,
+            time: t, duration: 180, generation: 1, features, held: false,
             reset: false, minimumSeconds: 42, deltaSeconds: 0.125,
         });
         state = next.state;

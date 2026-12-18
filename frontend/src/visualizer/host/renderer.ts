@@ -49,7 +49,7 @@ import { planTargets } from '../core/render-plan';
 import { freshSceneEntropy, instanceSeed } from '../core/random';
 import { selectComposition, type Composition, type Passage } from '../core/programme';
 import { arrange, type Variation } from '../core/variation';
-import { advanceGestures, gestureValues, restingGesture } from '../core/gestures';
+import { advanceGestures, driftTime, gestureValues, restingGesture } from '../core/gestures';
 import { COMPOSITIONS } from '../plugins/compositions';
 import {
     resolveAuthoredScene,
@@ -530,16 +530,18 @@ export function createRenderer(canvas: HTMLCanvasElement, options: RendererOptio
                     features,
                     frame.deltaSeconds,
                 );
+                const drift = driftTime(gestures);
                 const grade = modulateParameters(
                     gradeParameters,
                     gradeBindings,
-                    frame.clock.playbackTime,
+                    drift,
                     frame.features.continuous.transient,
                     0,
                 );
 
                 if (migration) grade.exposure = exposure(migration);
                 const stats = runtime.renderFrame({
+                    drift,
                     clock: frame.clock,
                     features,
                     morph: migration && lastCycles ? migrationMorph(migration, instruments, lastCycles)

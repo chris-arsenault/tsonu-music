@@ -59,10 +59,14 @@ The Lab opens on Orrery in **Performance**. Choose a track and let it play. **La
 the playback time and what prompted the last change. The upper meters show how far the music
 has moved from its recent sound. The lower meters follow seven independent cycles.
 
-- Hits still reach the drawing immediately. At rest, light, orbit, shape, focus, depth, tide
-  and color take 11, 13, 15, 19, 26, 34 and 53 seconds per cycle respectively. The audio
-  bands and section tracker change their speeds. The tide brings the secondary subject to
-  the foreground. The other cycles independently change framing, geometry, light and trails.
+- Hits reach the drawing immediately and give the slow cycles momentum. Each cycle in
+  `core/motion.ts` has its own speed limit and decay time. Sustained sound keeps it moving.
+  During silence it coasts to a stop. Pausing freezes both speed and position.
+- Attacks drive orbit, with extra weight on offbeats when the beat estimate is confident.
+  Bass attacks push focus while sustained lows move depth. Midrange changes reshape the
+  subject. Treble activity and spectral changes move the light and trails. Harmony drives
+  the tide that brings the secondary subject forward. Changes in texture carry the palette
+  through a longer arc. The cycles keep their momentum through a change of composition.
 - A separate pair of stereo analysers takes longer spectra about eight times per second.
   `core/sections.ts` compares the last two seconds with up to eight preceding seconds. It
   measures relative pitch classes, energy by octave and the density of attacks and bass
@@ -300,9 +304,11 @@ change together. In Moth, silk chooses a dye trajectory and the way its edges ca
 Wings, veins, scales, current, fold and silk each have three choices, giving 729 combinations.
 The composition tests resolve both passages of every combination.
 
-Use `unfold` for a long musical gesture. Moth increases the lattice frequency while reducing
-its displacement, then reverses the motion. `leftPulse` and `rightPulse` run at slightly different
-rates. Bass drives their shared speed, while stereo levels and high mids change their separation.
+Use `unfold` for a long musical gesture. Low mids and rises in energy drive its motion.
+The distance it travels also advances the fine drift of individual parameters and the grade.
+Moth increases the lattice frequency while reducing its displacement, then reverses the motion.
+`leftPulse` and `rightPulse` run at slightly different rates. Bass and attacks drive their
+shared speed, while stereo balance and upper frequencies change their separation.
 `confluence` peaks when they coincide.
 
 For faster movement, bind a major shape to the audible attack. Each hit carries its own rise in

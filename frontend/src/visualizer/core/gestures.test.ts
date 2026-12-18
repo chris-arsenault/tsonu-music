@@ -17,7 +17,7 @@ test('an axis keeps its own draw across pins, new axes and invalid input', () =>
 });
 
 test('paired motion drifts on mono, responds to stereo and holds on pause', () => {
-    const audio = silentFeatureBus({ leftLevel: 0.2, rightLevel: 0.2 }).continuous;
+    const audio = silentFeatureBus({ leftLevel: 0.2, rightLevel: 0.2, rms: 0.5 }).continuous;
     const mono = advanceGestures(restingGesture, audio, 3);
     const pair = gestureValues(mono);
     expect(pair.leftPulse).not.toBeCloseTo(pair.rightPulse);
@@ -83,7 +83,7 @@ test('opposing bindings stay coupled through modulation on different instances',
     let min = 1;
     let max = 0;
     for (let i = 0; i < 400; i++) {
-        const bus = silentFeatureBus({ lowMid: i % 2 });
+        const bus = silentFeatureBus({ leftLevel: 0.1, lowMid: i % 2 });
         state = advanceGestures(state, bus.continuous, 0.05);
         bus.gestures = gestureValues(state);
         function parameter(seed: number, outputRange: [number, number]) {

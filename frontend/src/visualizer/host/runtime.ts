@@ -87,6 +87,7 @@ export interface ActiveInstance {
 }
 
 export interface RuntimeFrame {
+    drift: number;
     morph?: Morph;
     passageProgress?: number;
     clock: PlaybackClock;
@@ -398,7 +399,7 @@ export function createRuntime(device: Device, presentShaderId: string): Runtime 
                 const bindings = active.bindings ?? active.node.definition.defaultBindings ?? [];
                 const result = passageFrame(
                     { parameters: active.parameters, bindings }, active.opening, frame.passageProgress ?? 1,
-                    frame.features, deltaSeconds, frame.clock.playbackTime, active.seed,
+                    frame.features, deltaSeconds, frame.drift, active.seed,
                 );
                 active.parameters = result.parameters;
                 active.opening = result.opening;

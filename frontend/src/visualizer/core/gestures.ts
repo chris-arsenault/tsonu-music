@@ -1,4 +1,5 @@
 import type { ContinuousFeatures, TimedFeatureEvent } from './features';
+import { articulation, drive, presence } from './motion';
 
 export const GESTURES = [
     'unfold', 'leftPulse', 'rightPulse', 'confluence',
@@ -15,6 +16,7 @@ export interface GestureState {
     turn: number;
     carrier: number;
     offset: number;
+    speed: { turn: number; carrier: number; offset: number };
     strike: number;
     thump: number;
     step: number;
@@ -22,6 +24,7 @@ export interface GestureState {
 }
 
 export const restingGesture: GestureState = {
+    speed: { turn: 0, carrier: 0, offset: 0 },
     turn: 0, carrier: 0, offset: 0, strike: 0, thump: 0, step: 0, hold: 0,
 };
 
@@ -47,22 +50,40 @@ export function advanceGestures(
     // A roll can keep articulating the drawing without cycling the entire palette.
     const hold = Math.max(0, state.hold - seconds);
     let change = false;
+    let kicks = 0;
     for (const event of onsets) {
         const low = event.metadata?.lowExcitation ?? 0;
+        kicks += event.strength * low;
         const force = Math.min(1, event.strength * 1.3);
         // Keep smaller subdivisions visible within a larger bass stroke.
         strike = Math.max(strike, force * force * (0.42 + 0.58 * low));
         thump = Math.max(thump, force * force * low);
         if (hold === 0 && event.strength >= 0.66 && low >= 0.4) change = true;
     }
+    const signal = presence(audio);
+    const activity = articulation(audio);
+    const turn = drive(state.speed.turn, seconds, 1.1, 0.17,
+        signal * (0.078 * audio.lowMid + activity * (0.14 * audio.lowMidExcite + 0.1 * audio.rmsExcite)));
+    const carrier = drive(state.speed.carrier, seconds, 0.36, 1.05,
+        signal * (0.08 * audio.rms + 0.12 * audio.bass + 0.32 * audio.transient
+            + 0.5 * activity * audio.bassExcite), 0.15 * kicks);
+    const offset = drive(state.speed.offset, seconds, 0.7, 0.29,
+        signal * (0.075 * audio.rms + 0.10 * audio.highMid + 0.14 * audio.trebleExcite) * (1 + 0.95 * pan));
     return {
         strike, thump,
         step: change ? (state.step + 1) % ACCENTS.length : state.step,
         hold: change ? 0.32 : hold,
-        turn: (state.turn + seconds * (0.036 + 0.053 * audio.lowMid + 0.029 * audio.transient)) % 1,
-        carrier: (state.carrier + seconds * (0.31 + 0.23 * audio.bass)) % 1,
-        offset: (state.offset + seconds * (0.057 + 0.066 * audio.highMid + 0.11 * pan) + 1) % 1,
+        speed: { turn: turn.speed, carrier: carrier.speed, offset: offset.speed },
+        // Keep full turns so fine parameter drift can follow the same journey.
+        turn: state.turn + turn.travel,
+        carrier: (state.carrier + carrier.travel) % 1,
+        offset: (state.offset + offset.travel) % 1,
     };
+}
+
+/** Scale a full unfolding to sixteen units of the authored drift curves. */
+export function driftTime(state: GestureState) {
+    return state.turn * 16;
 }
 
 function wave(turns: number): number {

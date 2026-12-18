@@ -4,8 +4,7 @@
  * Audio bindings provide the immediate musical response. This adds a slower, independent wander to
  * every bound parameter so several layers keep breathing, folding, and drifting at once between
  * transients. The wander is value noise over an unrepeating lattice, not an oscillator: it visits
- * new positions for as long as the track runs. Playback time is the only clock, therefore pause
- * and seek semantics remain intact.
+ * new positions as the shared unfold gesture accumulates musical energy.
  */
 
 import { isGesture } from './gestures';
@@ -75,7 +74,7 @@ function lerp(range: readonly [number, number], t: number): number {
 export function modulateParameters(
     resolved: Readonly<Record<string, number>>,
     bindings: readonly ParameterBinding[],
-    playbackTime: number,
+    driftTime: number,
     /** The transient envelope: an event, so the warp lands on hits instead of running as a clock. */
     transient: number,
     instanceEntropy: number,
@@ -115,7 +114,7 @@ export function modulateParameters(
         );
         const dynamics = dynamicsFor(binding);
         const rate = lerp(dynamics.rate, identity);
-        const phase = playbackTime * rate + identity * 127.31;
+        const phase = driftTime * rate + identity * 127.31;
 
         // Nudged by transients rather than by beat phase. Beat phase is a position between beats —
         // it advances whether or not anything is playing, so warping on it produced a metronome
@@ -130,8 +129,7 @@ export function modulateParameters(
         // noise wanders the sine's phase by up to ±2.5 radians per cycle and a second noise rides
         // on top, so the excursion each period is still guaranteed — which is what keeps a slow
         // structural role sweeping further than a fast detail role — but no two cycles trace the
-        // same path, for as long as the track runs. Still a pure function of playback time, so
-        // pause and seek semantics are untouched.
+        // same path, for as long as the track runs. The accumulated turn holds through pauses and resets on seek.
         const wander = valueNoise(phase * 0.37 + 11.3, identity) * 2.5;
         const ripple = valueNoise(phase * 2.317 + 71.7, identity);
         const motion = Math.sin(TAU * (phase + warp) + wander) * 0.62 + ripple * 0.38;

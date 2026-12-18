@@ -1,4 +1,5 @@
 import { choreography } from './choreography';
+import { advanceMotion, restingMotion, type Cycles } from './motion';
 import { CROSSFADE_SECONDS } from './layers';
 import { startProgramme, type ProgrammeFrame, type ProgrammeState } from './programme';
 import { createSectionTracker, quietShift, type Shift, type StereoSpectrum } from './sections';
@@ -20,17 +21,7 @@ export interface Direction {
     blendSeconds: number;
 }
 
-export interface Cycles {
-    shape: number;
-    depth: number;
-    dye: number;
-    orbit: number;
-    focus: number;
-    tide: number;
-    light: number;
-}
-
-export const restingCycles: Cycles = { shape: 0, depth: 0, dye: 0, orbit: 0, focus: 0, tide: 0, light: 0 };
+export { restingCycles, type Cycles } from './motion';
 
 interface Frame extends ProgrammeFrame {
     time: number;
@@ -54,7 +45,7 @@ export function createConductor() {
     let evidence = 0;
     let typical = 0.5;
     let sinceCue = 0;
-    let phases = restingCycles;
+    let motion = restingMotion;
 
     function advance(state: ProgrammeState, frame: Frame): Direction {
         const { generation, deltaSeconds: dt, features, minimumSeconds } = frame;
@@ -65,11 +56,11 @@ export function createConductor() {
             last = pending = undefined;
             time = nextSample = hits = bass = evidence = sinceCue = 0;
             typical = 0.5;
-            phases = restingCycles;
+            motion = restingMotion;
             if (!changed) state = { ...state, elapsed: 0 };
         }
         const result = (cue: Direction['cue'], next: ProgrammeState, blendSeconds = CROSSFADE_SECONDS): Direction => ({
-            cue, state: next, shift, pending: pending?.reason, last, cycles: phases, blendSeconds,
+            cue, state: next, shift, pending: pending?.reason, last, cycles: motion.phase, blendSeconds,
         });
         if (frame.held) return result('hold', state);
         if (changed) return result('next', startProgramme(generation));
@@ -77,26 +68,23 @@ export function createConductor() {
 
         time += dt;
         sinceCue += dt;
-        const audio = features.continuous;
-        // Sections steer the velocity of each part without teleporting its position.
-        phases = {
-            orbit: (phases.orbit + dt * (1 + 0.61 * audio.mid + shift.rhythm) / 13) % 1,
-            focus: (phases.focus + dt * (1 + 0.75 * audio.bass + shift.texture) / 19) % 1,
-            tide: (phases.tide + dt * (1 + 0.38 * audio.lowMid + shift.harmony) / 34) % 1,
-            light: (phases.light + dt * (1 + 0.54 * audio.highMid + shift.texture) / 11) % 1,
-            shape: (phases.shape + dt * (1 + 0.55 * audio.lowMid) / 15) % 1,
-            depth: (phases.depth + dt * (1 + 0.6 * audio.bass) / 26) % 1,
-            dye: (phases.dye + dt * (1 + 0.8 * audio.highMid) / 53) % 1,
-        };
+        let strokes = 0;
+        let kicks = 0;
         for (const hit of features.events.onset) {
-            hits += hit.strength;
-            bass += hit.strength * (hit.metadata?.lowExcitation ?? 0);
+            strokes += hit.strength;
+            kicks += hit.strength * (hit.metadata?.lowExcitation ?? 0);
         }
+        hits += strokes;
+        bass += kicks;
         if (frame.spectrum) {
             shift = track(frame.spectrum, time, hits, bass);
             hits = bass = 0;
             nextSample = time + 0.125;
         }
+
+        // Only this frame's attacks charge the motors. The longer sample above
+        // includes every stroke since the previous section observation.
+        motion = advanceMotion(motion, dt, features.continuous, shift, strokes, kicks);
 
         // Hold the destination's passage clock until its parts have arrived.
         // A second sustained change may redirect a journey once, on an accent.
