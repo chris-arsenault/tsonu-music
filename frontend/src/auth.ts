@@ -2,9 +2,9 @@ import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
 import { getRuntimeConfig } from './runtime-config';
 
 // Admin sign-in runs on the shared Ahara pool's managed login pages, so one
-// sign-in (and its MFA) covers every Ahara app. The admin API receives the ID
-// token. The pool redirects back to the site root of whichever hostname the
-// admin is on.
+// sign-in (and its MFA) covers every Ahara app. The admin API receives the
+// access token so the ALB can verify `ahara_apps`. The pool redirects back to
+// the site root of whichever hostname the admin is on.
 
 let manager: UserManager | undefined;
 
@@ -87,7 +87,7 @@ export function onUserChanged(listener: (user: User | null) => void): () => void
     };
 }
 
-export async function getIdToken(): Promise<string | null> {
+export async function getAccessToken(): Promise<string | null> {
     const user = await loadUser();
-    return user?.id_token ?? null;
+    return user?.access_token ?? null;
 }

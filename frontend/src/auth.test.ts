@@ -25,7 +25,7 @@ vi.mock('./runtime-config', () => ({
     }),
 }));
 
-import { finishSignIn, getIdToken, signIn, signOut } from './auth';
+import { finishSignIn, getAccessToken, signIn, signOut } from './auth';
 
 const browser = {
     location: {
@@ -80,18 +80,18 @@ describe('managed login', () => {
         expect(browser.history.replaceState).toHaveBeenCalledWith(null, '', '/');
     });
 
-    test('sends the ID token, renewing an expired one', async () => {
-        users.getUser.mockResolvedValue({ expired: true, id_token: 'old' });
-        users.signinSilent.mockResolvedValue({ expired: false, id_token: 'renewed' });
+    test('sends the access token, renewing an expired one', async () => {
+        users.getUser.mockResolvedValue({ expired: true, access_token: 'old' });
+        users.signinSilent.mockResolvedValue({ expired: false, access_token: 'renewed' });
 
-        await expect(getIdToken()).resolves.toBe('renewed');
+        await expect(getAccessToken()).resolves.toBe('renewed');
     });
 
     test('treats a failed renewal as signed out', async () => {
-        users.getUser.mockResolvedValue({ expired: true, id_token: 'old' });
+        users.getUser.mockResolvedValue({ expired: true, access_token: 'old' });
         users.signinSilent.mockRejectedValue(new Error('invalid_grant'));
 
-        await expect(getIdToken()).resolves.toBeNull();
+        await expect(getAccessToken()).resolves.toBeNull();
     });
 
     test('signs out of the pool session and returns to this hostname', async () => {

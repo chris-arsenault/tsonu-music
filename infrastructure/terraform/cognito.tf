@@ -1,11 +1,9 @@
-module "cognito_app" {
-  source  = "git::https://github.com/chris-arsenault/ahara-tf-patterns.git//modules/cognito-app"
-  name    = "${local.prefix}-app"
-  cognito = module.ctx.cognito
+# Shared Ahara public PKCE web client (published by ahara-auth).
+# Per-app access is enforced by the ALB jwt_claims rule on `ahara_apps`.
+data "aws_ssm_parameter" "web_client_id" {
+  name = "/ahara-auth/web-client-id"
+}
 
-  # Managed login: the admin sends people to the pool's pages and back to the
-  # root of whichever site hostname they started on.
-  public_oauth_client = true
-  callback_urls       = [for hostname in local.frontend_hostnames : "https://${hostname}/"]
-  logout_urls         = [for hostname in local.frontend_hostnames : "https://${hostname}/"]
+locals {
+  web_client_id = nonsensitive(data.aws_ssm_parameter.web_client_id.value)
 }

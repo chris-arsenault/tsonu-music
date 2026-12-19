@@ -60,7 +60,7 @@ output "admin_api_lambda_name" {
 
 output "cognito_client_id" {
   description = "Cognito app client ID used by the Tsonu admin frontend."
-  value       = module.cognito_app.client_id
+  value       = local.web_client_id
 }
 
 output "encoder_lambda_name" {

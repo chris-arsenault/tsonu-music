@@ -207,6 +207,11 @@ module "admin_api" {
           priority      = 243
           paths         = ["/admin", "/admin/*"]
           authenticated = true
+          jwt_claims = [
+            { name = "client_id", values = [local.web_client_id] },
+            { name = "ahara_apps", format = "string-array", values = ["tsonu-music"] },
+            { name = "token_use", values = ["access"] },
+          ]
         },
       ]
     }

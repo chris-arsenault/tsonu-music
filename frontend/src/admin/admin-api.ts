@@ -1,4 +1,4 @@
-import { getIdToken } from '../auth';
+import { getAccessToken } from '../auth';
 import { getRuntimeConfig } from '../runtime-config';
 import type {
     ArtworkUploadUrlRequest,
@@ -65,7 +65,7 @@ async function readError(response: Response): Promise<AdminApiError> {
 
 async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
-    const token = await getIdToken();
+    const token = await getAccessToken();
 
     if (!token) {
         throw new AdminApiError('Not authenticated.', 401, 'not_authenticated');
