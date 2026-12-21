@@ -8,6 +8,7 @@ FFMPEG_ARCHITECTURE="${FFMPEG_ARCHITECTURE:-amd64}"
 FFMPEG_ARCHIVE_URL="${FFMPEG_ARCHIVE_URL:-https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz}"
 FFMPEG_ARCHIVE_SHA256="${FFMPEG_ARCHIVE_SHA256:-abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67}"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1719619200}"
+FFMPEG_RETRY_DELAYS=(15 30 60 120)
 
 CACHE_DIR="${ROOT_DIR}/backend/target/ffmpeg-cache"
 ARTIFACT_DIR="${ROOT_DIR}/backend/target/lambda-layers/ffmpeg"
@@ -20,23 +21,31 @@ MAX_LAYER_UNZIPPED_BYTES=$((220 * 1024 * 1024))
 
 mkdir -p "${CACHE_DIR}" "${ARTIFACT_DIR}"
 
+archive_is_valid() {
+  [[ -f "${ARCHIVE_PATH}" ]] &&
+    printf '%s  %s\n' "${FFMPEG_ARCHIVE_SHA256}" "${ARCHIVE_PATH}" | sha256sum -c - >/dev/null 2>&1
+}
+
+# The host sometimes answers 200 with a short page instead of the archive,
+# which curl counts as success, so a wrong checksum is retried as well.
 download_archive() {
-  if [[ -f "${ARCHIVE_PATH}" ]]; then
-    if printf '%s  %s\n' "${FFMPEG_ARCHIVE_SHA256}" "${ARCHIVE_PATH}" | sha256sum -c - >/dev/null 2>&1; then
+  local delay
+  for delay in 0 "${FFMPEG_RETRY_DELAYS[@]}"; do
+    if archive_is_valid; then
       return
     fi
 
     rm -f "${ARCHIVE_PATH}"
-  fi
-
-  curl \
-    --fail \
-    --location \
-    --show-error \
-    --retry 3 \
-    --user-agent "tsonu-music-build/1.0" \
-    --output "${ARCHIVE_PATH}" \
-    "${FFMPEG_ARCHIVE_URL}"
+    sleep "${delay}"
+    curl \
+      --fail \
+      --location \
+      --show-error \
+      --retry 3 \
+      --user-agent "tsonu-music-build/1.0" \
+      --output "${ARCHIVE_PATH}" \
+      "${FFMPEG_ARCHIVE_URL}"
+  done
 }
 
 sum_file_sizes() {
