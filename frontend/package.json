@@ -20,7 +20,7 @@
     "hls.js": "^1.6.16",
     "lucide-react": "^0.511.0",
     "oidc-client-ts": "3.5.0",
-    "olos": "git+https://github.com/chris-arsenault/olos.git#1487009630255cb4536aab713e6d10f983be62d5",
+    "olos": "github:chris-arsenault/olos#main",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-icons": "^4.12.0"

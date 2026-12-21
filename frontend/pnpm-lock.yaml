@@ -30,8 +30,8 @@ importers:
         specifier: 3.5.0
         version: 3.5.0
       olos:
-        specifier: git+https://github.com/chris-arsenault/olos.git#1487009630255cb4536aab713e6d10f983be62d5
-        version: https://codeload.github.com/chris-arsenault/olos/tar.gz/1487009630255cb4536aab713e6d10f983be62d5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.6)
+        specifier: github:chris-arsenault/olos#main
+        version: https://codeload.github.com/chris-arsenault/olos/tar.gz/0b67b0170cd5c97525324c5c44f40a655b22d627(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.6)
       react:
         specifier: ^19.1.1
         version: 19.3.1
@@ -1162,13 +1162,13 @@ packages:
     resolution: {integrity: sha512-l2q8l9CTCTOlbX+AnK4p3M+4CEpKpyQhle6blQkdFhm0IsBqsxm15bYaSa11G7pWdsYr6epdsRZxJpCyCRbT8A==}
     engines: {node: '>=18'}
 
-  olos@https://codeload.github.com/chris-arsenault/olos/tar.gz/1487009630255cb4536aab713e6d10f983be62d5:
-    resolution: {tarball: https://codeload.github.com/chris-arsenault/olos/tar.gz/1487009630255cb4536aab713e6d10f983be62d5}
+  olos@https://codeload.github.com/chris-arsenault/olos/tar.gz/0b67b0170cd5c97525324c5c44f40a655b22d627:
+    resolution: {tarball: https://codeload.github.com/chris-arsenault/olos/tar.gz/0b67b0170cd5c97525324c5c44f40a655b22d627}
     version: 0.1.0
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
-      vite: ^6.0.0
+      vite: ^6.0.0 || ^7.0.0
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -2509,7 +2509,7 @@ snapshots:
     dependencies:
       jwt-decode: 4.0.0
 
-  olos@https://codeload.github.com/chris-arsenault/olos/tar.gz/1487009630255cb4536aab713e6d10f983be62d5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.6):
+  olos@https://codeload.github.com/chris-arsenault/olos/tar.gz/0b67b0170cd5c97525324c5c44f40a655b22d627(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@6.4.6):
     dependencies:
       esbuild: 0.25.12
       react: 19.3.1

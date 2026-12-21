@@ -1,0 +1,105 @@
+name: Follow main
+
+# package.json asks for the main branch of these packages, but pnpm-lock.yaml
+# records one commit of each. This moves the lockfile to the tip of main once
+# the package's own CI has passed (when it has CI) and this repository's
+# frontend checks pass with it. Each package updates on its own.
+
+on:
+  schedule:
+    - cron: "12,42 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: follow-main
+
+jobs:
+  update:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - package: olos
+            passes_ci: false
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE: ${{ matrix.package }}
+      PASSES_CI: ${{ matrix.passes_ci }}
+      SOURCE: chris-arsenault/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Look for a new version
+        id: find
+        run: |
+          set -euo pipefail
+          tip=$(git ls-remote --exit-code "https://github.com/$SOURCE.git" refs/heads/main | cut -f1)
+          if grep -q "$SOURCE/tar.gz/$tip" pnpm-lock.yaml; then
+            echo "Already on $tip"
+            exit 0
+          fi
+          if [ "$PASSES_CI" = true ]; then
+            passed=$(gh api "repos/$SOURCE/actions/workflows/ci.yml/runs?head_sha=$tip&branch=main&status=success" --jq .total_count)
+            if [ "$passed" = 0 ]; then
+              echo "$tip has not passed CI yet"
+              exit 0
+            fi
+          fi
+          echo "tip=$tip" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v6
+        if: steps.find.outputs.tip
+        with:
+          node-version: "24"
+
+      - name: Update the lockfile
+        id: update
+        if: steps.find.outputs.tip
+        env:
+          TIP: ${{ steps.find.outputs.tip }}
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm update "$PACKAGE" --no-save
+          test "$(git diff --name-only)" = frontend/pnpm-lock.yaml
+          if ! grep -q "$SOURCE/tar.gz/$TIP" pnpm-lock.yaml; then
+            echo "main moved during the update; the next run will pick it up"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check the frontend with it
+        if: steps.update.outputs.ready
+        run: |
+          set -euo pipefail
+          pnpm exec eslint .
+          pnpm exec tsc --noEmit
+          pnpm exec vitest run
+          pnpm run build
+
+      - name: Push and deploy
+        if: steps.update.outputs.ready
+        env:
+          TIP: ${{ steps.find.outputs.tip }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update $PACKAGE to ${TIP:0:7}" -- pnpm-lock.yaml
+          git push origin HEAD:main
+          # A push made with this token does not start CI, so start it here.
+          gh workflow run ci.yml --ref main

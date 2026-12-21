@@ -24,7 +24,7 @@ DNS records for the three `tsonu.com` hostnames live in the `tsonu.com.` Route53
 - **Metadata**: shared Ahara RDS. Migrations live in `db/migrations`; runtime catalog rows are not committed to this repo.
 - **Media**: private source-master and generated-media S3 buckets. Public HLS, artwork, and lossless assets are served through CloudFront.
 - **Analytics**: CloudWatch RUM custom player events and an admin dashboard for player stats.
-- **Visualizer**: The sticky player loads [Olos](https://github.com/chris-arsenault/olos) from a pinned Git dependency. See [the integration guide](./docs/visualizer.md).
+- **Visualizer**: The sticky player loads [Olos](https://github.com/chris-arsenault/olos) from the main branch of its Git repository. See [the integration guide](./docs/visualizer.md).
 
 ## Documentation
 

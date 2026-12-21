@@ -1,8 +1,8 @@
 # Olos integration
 
 [Olos](https://github.com/chris-arsenault/olos) owns the WebGL2 visualizer, audio analysis,
-React panel, graph editor, assets and Studio. The Tsonu frontend pins the Git dependency
-to a full commit in `package.json` and `pnpm-lock.yaml`. Normal installs need no sibling checkout.
+React panel, graph editor, assets and Studio. The Tsonu frontend uses the main
+branch of its Git repository. Normal installs need no sibling checkout.
 
 ## Playback
 
@@ -21,14 +21,11 @@ styles join the site's single entry stylesheet. Tsonu styles the launcher button
 
 ## Updating Olos
 
-After publishing an Olos commit, run the following from `frontend/` with its full SHA.
+The [Follow main workflow](../.github/workflows/follow-main.yml) runs twice an hour. When Olos
+has a new commit on main, the workflow updates `pnpm-lock.yaml`, runs the frontend checks, pushes
+to main and starts the CI workflow, which deploys the site.
 
-```sh
-pnpm add "olos@git+https://github.com/chris-arsenault/olos.git#${OLOS_SHA}"
-pnpm run build
-```
-
-Commit the package manifest and lockfile together. Pushing Tsonu to main deploys the site.
+To update sooner, run `pnpm update olos --no-save` in `frontend/` and commit the lockfile.
 
 ## Studio
 
