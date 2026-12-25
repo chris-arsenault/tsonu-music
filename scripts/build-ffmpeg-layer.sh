@@ -6,6 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FFMPEG_VERSION="${FFMPEG_VERSION:-7.0.2}"
 FFMPEG_ARCHITECTURE="${FFMPEG_ARCHITECTURE:-amd64}"
 FFMPEG_ARCHIVE_URL="${FFMPEG_ARCHIVE_URL:-https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz}"
+FFMPEG_ARCHIVE_MIRROR_URL="${FFMPEG_ARCHIVE_MIRROR_URL:-https://web.archive.org/web/20261203142534id_/https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz}"
 FFMPEG_ARCHIVE_SHA256="${FFMPEG_ARCHIVE_SHA256:-abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67}"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1719619200}"
 FFMPEG_RETRY_DELAYS=(15 30 60 120)
@@ -27,24 +28,34 @@ archive_is_valid() {
 }
 
 # The host sometimes answers 200 with a short page instead of the archive,
-# which curl counts as success, so a wrong checksum is retried as well.
+# which curl counts as success, so a wrong checksum is retried as well. Each
+# round falls back to an Internet Archive snapshot of the same file; the pinned
+# checksum applies to both sources.
 download_archive() {
-  local delay
+  local delay url
   for delay in 0 "${FFMPEG_RETRY_DELAYS[@]}"; do
     if archive_is_valid; then
       return
     fi
 
-    rm -f "${ARCHIVE_PATH}"
     sleep "${delay}"
-    curl \
-      --fail \
-      --location \
-      --show-error \
-      --retry 3 \
-      --user-agent "tsonu-music-build/1.0" \
-      --output "${ARCHIVE_PATH}" \
-      "${FFMPEG_ARCHIVE_URL}"
+    for url in "${FFMPEG_ARCHIVE_URL}" "${FFMPEG_ARCHIVE_MIRROR_URL}"; do
+      if archive_is_valid; then
+        return
+      fi
+
+      rm -f "${ARCHIVE_PATH}"
+      if ! curl \
+        --fail \
+        --location \
+        --show-error \
+        --retry 3 \
+        --user-agent "tsonu-music-build/1.0" \
+        --output "${ARCHIVE_PATH}" \
+        "${url}"; then
+        echo "Download failed: ${url}" >&2
+      fi
+    done
   done
 }
 
